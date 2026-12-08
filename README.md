@@ -269,4 +269,7 @@ Requires **Java 25** (`JAVA_HOME` set to JDK 25):
 
 # Launch a local Fabric 26.3 dedicated test server (outputs built JARs to build/libs/)
 .\gradlew.bat runServer
+
+# Render offline top-down & vertical cross-section PNG previews for every zone (outputs to build/previews/)
+.\gradlew.bat renderPreviews
 ```

@@ -37,6 +37,15 @@ test {
 	useJUnitPlatform()
 }
 
+tasks.register('renderPreviews', JavaExec) {
+	group = 'verification'
+	description = 'Renders offline top-down and cross-section PNG previews for all Far Lands zones.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.zestiex.orbitalfarlands.preview.FarLandsPreviewRenderer'
+	systemProperty 'preview.seed', System.getProperty('preview.seed', '42')
+	systemProperty 'preview.out', System.getProperty('preview.out', layout.buildDirectory.dir('previews').get().asFile.absolutePath)
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version
