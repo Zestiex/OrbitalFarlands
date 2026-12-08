@@ -2,13 +2,17 @@
 
 Dedicated server-side Fabric mod template for **Minecraft 26.3**.
 
-## Requirements
+## Java 25 Setup
 
-- **Java 25** (JDK 25 is required to build and run Minecraft 26.3 mods)
-- Gradle wrapper is included (`./gradlew` / `gradlew.bat`, Gradle 9.8.2)
+This project targets and enforces **Java 25**:
+- **Gradle Java Toolchain** (`build.gradle` + `settings.gradle`): configured with `JavaLanguageVersion.of(25)` and `org.gradle.toolchains.foojay-resolver-convention` (`1.0.0`) so Gradle automatically detects or provisions a Java 25 JDK.
+- **Gradle Daemon JVM** (`gradle/gradle-daemon-jvm.properties`): pins the Gradle daemon runtime to Java 25.
+- **Version file** (`.java-version`): set to `25` for version managers and IDEs.
 
 ## Toolchain Versions
 
+- Java: `25`
+- Gradle Wrapper: `9.8.2` (`./gradlew` / `gradlew.bat`)
 - Minecraft: `26.3` (unobfuscated)
 - Fabric Loom: `1.19-SNAPSHOT` (`net.fabricmc.fabric-loom` with `serverOnlyMinecraftJar()`)
 - Fabric Loader: `0.20.1`
