@@ -1,7 +1,7 @@
 # OrbitalFarlands
 
-A **100% server-side** Fabric mod for **Minecraft 26.3** implementing Unstable SMP-style Far Lands progression across all four cardinal axes.  
-Vanilla clients can join directly with **zero client-side mods or resource packs** — every custom terrain formation, tree, structure, mob, status effect, and particle effect is constructed strictly from vanilla Minecraft 26.3 blocks, entities, attributes, and particles.
+A **Fabric mod for Minecraft 26.3** supporting **both dedicated servers and singleplayer / Open-to-LAN**, implementing Unstable SMP-style Far Lands progression across all four cardinal axes.  
+On dedicated servers, it remains **100% server-side** so vanilla clients can join directly with **zero client-side mods or resource packs** — every custom terrain formation, tree, structure, mob, status effect, and particle effect is constructed strictly from vanilla Minecraft 26.3 blocks, entities, attributes, and particles. For singleplayer or LAN worlds, simply drop the JAR into your Fabric client's `mods/` folder.
 
 ---
 
@@ -113,14 +113,18 @@ All default depth ranges below assume `farLandsStartDistance = 12550821` and `zo
 
 ## Commands (`/farlands`)
 
-All subcommands require **OP Level 2** (`Commands.LEVEL_GAMEMASTERS`). Tab-completion is provided for all `<axis>` (`pos_x`, `neg_x`, `pos_z`, `neg_z`) and `<zone_id>` arguments.
+On dedicated servers, all subcommands (and the top-level `/fltp` alias) require **OP Level 2** (`Commands.LEVEL_GAMEMASTERS`). In **singleplayer / Open-to-LAN**, enable **Allow Commands** (cheats) when creating or opening the world.  
+Tab-completion is provided for all 24 Far Lands variations, `next`/`prev`, `<axis>` (`pos_x`, `neg_x`, `pos_z`, `neg_z`), and `<zone_id>` arguments.
 
 | Command | Description |
 |---|---|
 | `/farlands info` | Displays your current Axis, Zone name & ID, total depth, local depth within the zone, and whether Elytra fireworks are allowed. |
 | `/farlands list` | Lists every axis and its registered zones with scaled `[start..end]` depth ranges. |
-| `/farlands locate <axis> <zone_id>` | Prints the Overworld start coordinates `(x, ~, z)`, depth range, and firework status for the given zone (usable from console or chat). |
-| `/farlands tp <axis> <zone_id>` | Forces the target Overworld chunk to load, finds a safe surface `Y` (or constructs a temporary `3x3` `stone` safety platform at `Y = 72` in void/fluid zones), and teleports you there. |
+| `/farlands tp <variation> [axis]` | Directly teleports you to any of the 24 Far Lands variations (e.g., `/farlands tp spikelands`, `/farlands tp rainbow_forest`, `/farlands tp giant_mushroom_flower`) without needing to remember its axis. Pass optional `[axis]` when targeting shared zones like `classic_farlands`. Forces the chunk to load, builds a `3x3` `stone` safety platform at `Y = 72` over void/fluid, and lands safely inside the zone. |
+| `/fltp <variation> [axis]` | Short top-level alias for `/farlands tp` supporting `<variation> [axis]`, `next`, `prev`, and `<axis> <zone_id>`. |
+| `/farlands tp next` / `prev` (or `/fltp next` / `prev`) | Tours forward or backward across every active unique Far Lands variation in sequence. |
+| `/farlands tp <axis> <zone_id>` | Teleports you to a specific `<zone_id>` on an explicit `<axis>` (`pos_x`, `neg_x`, `pos_z`, `neg_z`, or `east`/`west`/`north`/`south`). |
+| `/farlands locate <variation> [axis]` | Prints the Overworld start coordinates `(x, ~, z)`, depth range, and firework status for any variation (also supports `/farlands locate <axis> <zone_id>`). |
 | `/farlands reload` | Reloads `config/orbital_farlands.json` from disk and rebuilds `ZoneRegistry` live without restarting the server. |
 | `/farlands config` | Displays all active configuration fields and axis assignments. |
 | `/farlands config enabled <true\|false>` | Enables or disables Far Lands generation and mechanics globally and saves config. |
@@ -132,6 +136,9 @@ All subcommands require **OP Level 2** (`Commands.LEVEL_GAMEMASTERS`). Tab-compl
 | `/farlands config pitch_black_darkness <true\|false>` | Toggles `enablePitchBlackDarkness` and saves config. |
 | `/farlands config suppress_structures <true\|false>` | Toggles `suppressVanillaStructures` and saves config. |
 | `/farlands config reset` | Resets `config/orbital_farlands.json` back to all default values and rebuilds zones. |
+
+**All 24 Far Lands Variation IDs (usable directly with `/farlands tp <variation>` or `/fltp <variation>`):**  
+`classic_farlands`, `repeating_pattern`, `void_spliced`, `gravel_lands`, `spikelands`, `weird_tree_ravine`, `cherry_blossom`, `giant_mountains`, `desert_mountains`, `void_gap_farlands`, `mixed_biome_repeating`, `deteriorating_farlands`, `fractal_grass_grid`, `pure_void_end`, `flowery_plains`, `red_plains`, `wavy_ringed`, `pitch_black_forest`, `dripstone_canyon`, `rainbow_forest`, `sand_ravager`, `sculk_nether_river`, `tiny_armadillo`, `giant_mushroom_flower`.
 
 ---
 
@@ -172,7 +179,7 @@ A default template is tracked in the repository at [config/orbital_farlands.json
 | `disableFireworksInDeepZones` | `true` | Enables Elytra firework blocking in zones with `allowsFireworks == false`. |
 | `axisAssignments` | `{POS_X: "WEMMBU", ...}` | Assigns progression presets per axis. Supported presets: `WEMMBU`, `SPOKE`, `WEST_MUSHROOM`, `CLASSIC_ONLY`. |
 
-> **Tip for Local Testing:** Either use `/farlands tp <axis> <zone_id>` directly, or set `farLandsStartDistance` to `1000` and `zoneLengthMultiplier` to `0.2` (via `/farlands config` or `config/orbital_farlands.json` + `/farlands reload`) so you can walk through every zone within a few thousand blocks.
+> **Tip for Local Testing:** Either use `/farlands tp <variation>` (or `/fltp <variation>` / `/farlands tp next`) directly, or set `farLandsStartDistance` to `1000` and `zoneLengthMultiplier` to `0.2` (via `/farlands config` or `config/orbital_farlands.json` + `/farlands reload`) so you can walk through every zone within a few thousand blocks.
 
 ---
 
@@ -185,10 +192,10 @@ A default template is tracked in the repository at [config/orbital_farlands.json
 | **Minecraft** | `26.3` (unobfuscated) |
 | **Java** | `25` (`JavaLanguageVersion.of(25)`, `JAVA_25` mixin compatibility) |
 | **Gradle Wrapper** | `9.8.2` (`gradle/gradle-daemon-jvm.properties` pinned to JVM `25`) |
-| **Fabric Loom** | `1.19-SNAPSHOT` (`net.fabricmc.fabric-loom` with `serverOnlyMinecraftJar()`) |
+| **Fabric Loom** | `1.19-SNAPSHOT` (`net.fabricmc.fabric-loom`) |
 | **Fabric Loader** | `0.20.1` (`>=0.20.1`) |
 | **Fabric API** | `0.169.0+26.3` |
-| **Mod Metadata** | `id: orbital_farlands`, `environment: server`, `entrypoints.server: com.zestiex.orbitalfarlands.OrbitalFarlandsMod` |
+| **Mod Metadata** | `id: orbital_farlands`, `environment: *` (dedicated server + singleplayer/LAN; vanilla-client compatible), `entrypoints.main: com.zestiex.orbitalfarlands.OrbitalFarlandsMod` |
 
 ### Coordinate System & Axis Routing
 
@@ -231,9 +238,9 @@ Defined in [orbital_farlands.mixins.json](file:///c:/Users/1128char/OneDrive%20-
 config/
 └── orbital_farlands.json             // Tracked default configuration template
 src/main/java/com/zestiex/orbitalfarlands/
-├── OrbitalFarlandsMod.java           // DedicatedServerModInitializer entrypoint
+├── OrbitalFarlandsMod.java           // ModInitializer entrypoint (dedicated server + singleplayer)
 ├── commands/
-│   └── FarLandsCommand.java          // /farlands info, list, locate, tp, reload, config
+│   └── FarLandsCommand.java          // /farlands & /fltp commands (tp, next/prev, locate, info, list, config)
 ├── config/
 │   ├── ConfigManager.java            // GSON load/save/reload/updateAndSave/reset
 │   └── FarLandsConfig.java           // Config POJO & validation
@@ -270,6 +277,9 @@ Requires **Java 25** (`JAVA_HOME` set to JDK 25):
 ```powershell
 # Run unit tests (JUnit 5 + bootstrapped Minecraft registries) and package mod JARs
 .\gradlew.bat clean test build
+
+# Launch a local Fabric 26.3 singleplayer test client
+.\gradlew.bat runClient
 
 # Launch a local Fabric 26.3 dedicated test server (outputs built JARs to build/libs/)
 .\gradlew.bat runServer

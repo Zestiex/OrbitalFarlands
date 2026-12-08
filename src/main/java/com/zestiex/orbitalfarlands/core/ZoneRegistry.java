@@ -31,9 +31,11 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Maps world coordinates {@code (x, z)} to the active {@link FarLandsZone} and depth
@@ -44,6 +46,9 @@ public final class ZoneRegistry {
 		public int length() {
 			return endDepth == Integer.MAX_VALUE ? Integer.MAX_VALUE : Math.max(1, endDepth - startDepth);
 		}
+	}
+
+	public record AxisZone(Axis axis, ZoneEntry entry) {
 	}
 
 	public record ZoneLookup(
@@ -73,6 +78,35 @@ public final class ZoneRegistry {
 
 	private record TrackSnapshot(Map<Axis, List<ZoneEntry>> map, ZoneEntry[][] byOrdinal) {
 	}
+
+	private static final Axis[] CANONICAL_AXIS_ORDER = {Axis.POS_X, Axis.POS_Z, Axis.NEG_X, Axis.NEG_Z};
+
+	private static final List<String> ALL_KNOWN_ZONE_IDS = List.of(
+			"classic_farlands",
+			"repeating_pattern",
+			"void_spliced",
+			"gravel_lands",
+			"spikelands",
+			"weird_tree_ravine",
+			"cherry_blossom",
+			"giant_mountains",
+			"desert_mountains",
+			"void_gap_farlands",
+			"mixed_biome_repeating",
+			"deteriorating_farlands",
+			"fractal_grass_grid",
+			"pure_void_end",
+			"flowery_plains",
+			"red_plains",
+			"wavy_ringed",
+			"pitch_black_forest",
+			"dripstone_canyon",
+			"rainbow_forest",
+			"sand_ravager",
+			"sculk_nether_river",
+			"tiny_armadillo",
+			"giant_mushroom_flower"
+	);
 
 	private static volatile TrackSnapshot snapshot;
 
@@ -323,5 +357,66 @@ public final class ZoneRegistry {
 			}
 		}
 		return null;
+	}
+
+	public static List<String> allKnownZoneIds() {
+		return ALL_KNOWN_ZONE_IDS;
+	}
+
+	public static AxisZone findZoneAnyAxis(String zoneId) {
+		if (zoneId == null) {
+			return null;
+		}
+		for (Axis axis : CANONICAL_AXIS_ORDER) {
+			ZoneEntry entry = findZone(axis, zoneId);
+			if (entry != null) {
+				return new AxisZone(axis, entry);
+			}
+		}
+		return null;
+	}
+
+	public static List<AxisZone> getUniqueActiveZones() {
+		List<AxisZone> result = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (Axis axis : CANONICAL_AXIS_ORDER) {
+			for (ZoneEntry entry : getZonesForAxis(axis)) {
+				String key = entry.zone().id().toLowerCase(Locale.ROOT);
+				if (seen.add(key)) {
+					result.add(new AxisZone(axis, entry));
+				}
+			}
+		}
+		return Collections.unmodifiableList(result);
+	}
+
+	public static AxisZone getAdjacentZone(int worldX, int worldZ, int step) {
+		List<AxisZone> tour = getUniqueActiveZones();
+		if (tour.isEmpty()) {
+			return null;
+		}
+		ZoneLookup current = lookup(worldX, worldZ);
+		if (current == null) {
+			return step >= 0 ? tour.get(0) : tour.get(tour.size() - 1);
+		}
+		int tourIdx = -1;
+		for (int i = 0; i < tour.size(); i++) {
+			if (tour.get(i).entry().zone().id().equalsIgnoreCase(current.zone().id())) {
+				tourIdx = i;
+				break;
+			}
+		}
+		if (tourIdx < 0) {
+			return step >= 0 ? tour.get(0) : tour.get(tour.size() - 1);
+		}
+		if (step > 0 && current.axis() != tour.get(tourIdx).axis()) {
+			List<ZoneEntry> axisZones = getZonesForAxis(current.axis());
+			for (int i = 0; i < axisZones.size() - 1; i++) {
+				if (axisZones.get(i).zone().id().equalsIgnoreCase(current.zone().id())) {
+					return new AxisZone(current.axis(), axisZones.get(i + 1));
+				}
+			}
+		}
+		return tour.get(Math.floorMod(tourIdx + step, tour.size()));
 	}
 }

@@ -3,7 +3,7 @@
 	"id": "orbital_farlands",
 	"version": "${version}",
 	"name": "Orbital Farlands",
-	"description": "100% server-side Unstable SMP-style Far Lands progression across +X, +Z, -X, and -Z for Minecraft 26.3.",
+	"description": "Server-side and singleplayer Unstable SMP-style Far Lands progression across +X, +Z, -X, and -Z for Minecraft 26.3 (vanilla clients need zero mods on dedicated servers).",
 	"authors": [
 		"Zestiex"
 	],
@@ -11,9 +11,9 @@
 		"sources": "https://github.com/Zestiex/OrbitalFarlands"
 	},
 	"license": "MIT",
-	"environment": "server",
+	"environment": "*",
 	"entrypoints": {
-		"server": [
+		"main": [
 			"com.zestiex.orbitalfarlands.OrbitalFarlandsMod"
 		]
 	},

@@ -12,8 +12,6 @@ repositories {
 }
 
 loom {
-	serverOnlyMinecraftJar()
-
 	mods {
 		"orbital_farlands" {
 			sourceSet sourceSets.main

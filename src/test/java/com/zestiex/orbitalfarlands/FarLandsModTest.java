@@ -1,12 +1,21 @@
 package com.zestiex.orbitalfarlands;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
+import com.zestiex.orbitalfarlands.commands.FarLandsCommand;
 import com.zestiex.orbitalfarlands.config.ConfigManager;
 import com.zestiex.orbitalfarlands.config.FarLandsConfig;
 import com.zestiex.orbitalfarlands.core.Axis;
 import com.zestiex.orbitalfarlands.core.FarLandsZone;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
+import net.fabricmc.api.ModInitializer;
 import net.minecraft.SharedConstants;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
@@ -16,9 +25,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -259,6 +272,139 @@ class FarLandsModTest {
 					int expectedDepth = (int) Math.min(Integer.MAX_VALUE, Math.abs(coord) - uniform.startDistance());
 					assertEquals(expectedDepth, perBlock.depth());
 					assertEquals(Math.max(0, expectedDepth - uniform.startDepth()), perBlock.localDepth());
+				}
+			}
+		}
+	}
+
+	@Test
+	void supportsDedicatedServerAndSingleplayerMetadata() throws Exception {
+		assertTrue(ModInitializer.class.isAssignableFrom(OrbitalFarlandsMod.class));
+
+		JsonObject modJson = JsonParser.parseString(
+				Files.readString(Path.of("src", "main", "resources", "fabric.mod.json"), StandardCharsets.UTF_8)
+		).getAsJsonObject();
+		assertEquals("*", modJson.get("environment").getAsString());
+
+		JsonObject entrypoints = modJson.getAsJsonObject("entrypoints");
+		assertFalse(entrypoints.has("server"), "fabric.mod.json should not restrict entrypoint to dedicated server");
+		assertTrue(entrypoints.has("main"), "fabric.mod.json must declare a main entrypoint for server + singleplayer");
+		JsonArray mainEntrypoints = entrypoints.getAsJsonArray("main");
+		List<String> mainClasses = StreamSupport.stream(mainEntrypoints.spliterator(), false)
+				.map(e -> e.getAsString())
+				.toList();
+		assertTrue(mainClasses.contains("com.zestiex.orbitalfarlands.OrbitalFarlandsMod"));
+
+		JsonObject mixinsJson = JsonParser.parseString(
+				Files.readString(Path.of("src", "main", "resources", "orbital_farlands.mixins.json"), StandardCharsets.UTF_8)
+		).getAsJsonObject();
+		assertFalse(mixinsJson.has("server"), "mixins should live under 'mixins' so singleplayer integrated server runs them");
+		JsonArray mixins = mixinsJson.getAsJsonArray("mixins");
+		List<String> mixinNames = StreamSupport.stream(mixins.spliterator(), false)
+				.map(e -> e.getAsString())
+				.toList();
+		assertTrue(mixinNames.containsAll(List.of(
+				"NoiseChunkGeneratorMixin",
+				"ChunkGeneratorMixin",
+				"FireworkRocketItemMixin",
+				"FluidStateMixin"
+		)));
+	}
+
+	@Test
+	void everyFarLandsVariationHasTeleportAndLocateCommands() {
+		CommandDispatcher<CommandSourceStack> defaultDispatcher = new CommandDispatcher<>();
+		FarLandsCommand.registerCommands(defaultDispatcher);
+		var expectedPermission = Commands.hasPermission(Commands.LEVEL_GAMEMASTERS);
+		assertNotNull(defaultDispatcher.getRoot().getChild("farlands"));
+		assertNotNull(defaultDispatcher.getRoot().getChild("fltp"));
+		assertEquals(expectedPermission, defaultDispatcher.getRoot().getChild("farlands").getRequirement());
+		assertEquals(expectedPermission, defaultDispatcher.getRoot().getChild("fltp").getRequirement());
+
+		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+		FarLandsCommand.registerCommands(dispatcher, source -> true);
+
+		List<String> variationIds = ZoneRegistry.allKnownZoneIds();
+		assertEquals(24, variationIds.size());
+
+		for (String zoneId : variationIds) {
+			assertNotNull(ZoneRegistry.findZoneAnyAxis(zoneId), "Missing active axis mapping for " + zoneId);
+			assertParses(dispatcher, "farlands tp " + zoneId);
+			assertParses(dispatcher, "fltp " + zoneId);
+			assertParses(dispatcher, "farlands locate " + zoneId);
+		}
+
+		assertParses(dispatcher, "farlands tp classic_farlands neg_z");
+		assertParses(dispatcher, "fltp classic_farlands pos_z");
+		assertParses(dispatcher, "farlands tp pos_x spikelands");
+		assertParses(dispatcher, "farlands tp east spikelands");
+		assertParses(dispatcher, "fltp neg_x giant_mushroom_flower");
+		assertParses(dispatcher, "farlands tp next");
+		assertParses(dispatcher, "farlands tp prev");
+		assertParses(dispatcher, "fltp next");
+		assertParses(dispatcher, "fltp prev");
+		assertParses(dispatcher, "farlands locate pos_z rainbow_forest");
+	}
+
+	private static void assertParses(CommandDispatcher<CommandSourceStack> dispatcher, String command) {
+		ParseResults<CommandSourceStack> parsed = dispatcher.parse(command, null);
+		assertTrue(parsed.getExceptions().isEmpty(), "Unexpected parse error for '" + command + "': " + parsed.getExceptions());
+		assertNotNull(parsed.getContext().getCommand(), "Expected executable command node for '" + command + "'");
+	}
+
+	@Test
+	void adjacentZoneTourCoversAllUniqueVariationsAndTeleportOffsetsStayInBounds() {
+		FarLandsConfig cfg = new FarLandsConfig();
+		ConfigManager.setForTesting(cfg);
+
+		List<ZoneRegistry.AxisZone> uniqueZones = ZoneRegistry.getUniqueActiveZones();
+		assertEquals(24, uniqueZones.size());
+
+		int x = 0;
+		int z = 0;
+		Set<String> visited = new HashSet<>();
+		for (int i = 0; i < uniqueZones.size(); i++) {
+			ZoneRegistry.AxisZone next = ZoneRegistry.getAdjacentZone(x, z, 1);
+			assertNotNull(next);
+			if (i == 0) {
+				assertEquals("classic_farlands", next.entry().zone().id());
+				assertEquals(Axis.POS_X, next.axis());
+			}
+			assertEquals(uniqueZones.get(i).entry().zone().id(), next.entry().zone().id());
+			assertTrue(visited.add(next.entry().zone().id()), "Duplicate zone in tour: " + next.entry().zone().id());
+			var pos = next.axis().toBlockPos(
+					cfg.farLandsStartDistance,
+					next.entry().startDepth() + FarLandsCommand.computeTeleportOffset(next.entry()),
+					72
+			);
+			x = pos.getX();
+			z = pos.getZ();
+		}
+		assertEquals(24, visited.size());
+
+		ZoneRegistry.AxisZone wrapped = ZoneRegistry.getAdjacentZone(x, z, 1);
+		assertNotNull(wrapped);
+		assertEquals("classic_farlands", wrapped.entry().zone().id());
+
+		ZoneRegistry.AxisZone backwardFromOverworld = ZoneRegistry.getAdjacentZone(0, 0, -1);
+		assertNotNull(backwardFromOverworld);
+		assertEquals("giant_mushroom_flower", backwardFromOverworld.entry().zone().id());
+		assertEquals(Axis.NEG_X, backwardFromOverworld.axis());
+
+		ZoneRegistry.AxisZone nextFromPosZClassic = ZoneRegistry.getAdjacentZone(0, cfg.farLandsStartDistance + 10, 1);
+		assertNotNull(nextFromPosZClassic);
+		assertEquals("flowery_plains", nextFromPosZClassic.entry().zone().id());
+		assertEquals(Axis.POS_Z, nextFromPosZClassic.axis());
+
+		cfg.zoneLengthMultiplier = 0.01;
+		ConfigManager.setForTesting(cfg);
+		for (Axis axis : Axis.values()) {
+			for (ZoneRegistry.ZoneEntry entry : ZoneRegistry.getZonesForAxis(axis)) {
+				int offset = FarLandsCommand.computeTeleportOffset(entry);
+				assertTrue(offset >= 0, "Negative teleport offset for " + entry.zone().id());
+				if (entry.endDepth() != Integer.MAX_VALUE) {
+					assertTrue(offset < entry.length(),
+							"Teleport offset " + offset + " exceeds scaled length " + entry.length() + " for " + entry.zone().id());
 				}
 			}
 		}
