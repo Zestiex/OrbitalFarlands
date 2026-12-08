@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.zestiex.orbitalfarlands.config.ConfigManager;
@@ -29,9 +30,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
- * Registers the {@code /farlands} operator command suite.
+ * Registers the {@code /farlands} operator command suite and {@code /fltp} teleport alias.
  */
 public final class FarLandsCommand {
 	private static final SuggestionProvider<CommandSourceStack> AXIS_SUGGESTIONS = (ctx, builder) ->
@@ -52,6 +54,13 @@ public final class FarLandsCommand {
 		);
 	};
 
+	private static SuggestionProvider<CommandSourceStack> zoneSuggestionsForAxis(Axis axis) {
+		return (ctx, builder) -> SharedSuggestionProvider.suggest(
+				ZoneRegistry.getZonesForAxis(axis).stream().map(entry -> entry.zone().id()),
+				builder
+		);
+	}
+
 	private FarLandsCommand() {
 	}
 
@@ -59,25 +68,22 @@ public final class FarLandsCommand {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> registerCommands(dispatcher));
 	}
 
-	private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+	public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+		registerCommands(dispatcher, Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+	}
+
+	public static void registerCommands(
+			CommandDispatcher<CommandSourceStack> dispatcher,
+			Predicate<CommandSourceStack> permissionRequirement
+	) {
 		dispatcher.register(
 				Commands.literal("farlands")
-						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+						.requires(permissionRequirement)
 						.then(Commands.literal("info").executes(FarLandsCommand::executeInfo))
 						.then(Commands.literal("list").executes(FarLandsCommand::executeList))
 						.then(Commands.literal("reload").executes(FarLandsCommand::executeReload))
-						.then(Commands.literal("locate")
-								.then(Commands.argument("axis", StringArgumentType.word())
-										.suggests(AXIS_SUGGESTIONS)
-										.then(Commands.argument("zone_id", StringArgumentType.word())
-												.suggests(ZONE_SUGGESTIONS)
-												.executes(FarLandsCommand::executeLocate))))
-						.then(Commands.literal("tp")
-								.then(Commands.argument("axis", StringArgumentType.word())
-										.suggests(AXIS_SUGGESTIONS)
-										.then(Commands.argument("zone_id", StringArgumentType.word())
-												.suggests(ZONE_SUGGESTIONS)
-												.executes(FarLandsCommand::executeTeleport))))
+						.then(buildLocateCommand())
+						.then(buildTeleportCommand("tp"))
 						.then(Commands.literal("config")
 								.executes(FarLandsCommand::executeConfigShow)
 								.then(Commands.literal("reset").executes(FarLandsCommand::executeConfigReset))
@@ -120,6 +126,72 @@ public final class FarLandsCommand {
 												.executes(ctx -> updateFlag(ctx, "suppressVanillaStructures", BoolArgumentType.getBool(ctx, "value"),
 														(cfg, v) -> cfg.suppressVanillaStructures = v)))))
 		);
+
+		dispatcher.register(buildTeleportCommand("fltp").requires(permissionRequirement));
+	}
+
+	private static LiteralArgumentBuilder<CommandSourceStack> buildLocateCommand() {
+		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("locate");
+
+		for (String zoneId : ZoneRegistry.allKnownZoneIds()) {
+			root.then(
+					Commands.literal(zoneId)
+							.executes(ctx -> executeLocateByZone(ctx, zoneId, null))
+							.then(Commands.argument("axis", StringArgumentType.word())
+									.suggests(AXIS_SUGGESTIONS)
+									.executes(ctx -> executeLocateByZone(ctx, zoneId, StringArgumentType.getString(ctx, "axis"))))
+			);
+		}
+
+		for (Axis axis : Axis.values()) {
+			root.then(
+					Commands.literal(axis.id())
+							.then(Commands.argument("zone_id", StringArgumentType.word())
+									.suggests(zoneSuggestionsForAxis(axis))
+									.executes(ctx -> executeLocateOnAxis(ctx, axis, StringArgumentType.getString(ctx, "zone_id"))))
+			);
+		}
+
+		root.then(
+				Commands.argument("axis", StringArgumentType.word())
+						.then(Commands.argument("zone_id", StringArgumentType.word())
+								.suggests(ZONE_SUGGESTIONS)
+								.executes(FarLandsCommand::executeLocate))
+		);
+		return root;
+	}
+
+	private static LiteralArgumentBuilder<CommandSourceStack> buildTeleportCommand(String literalName) {
+		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(literalName)
+				.then(Commands.literal("next").executes(ctx -> executeTeleportRelative(ctx, 1)))
+				.then(Commands.literal("prev").executes(ctx -> executeTeleportRelative(ctx, -1)));
+
+		for (String zoneId : ZoneRegistry.allKnownZoneIds()) {
+			root.then(
+					Commands.literal(zoneId)
+							.executes(ctx -> executeTeleportByZone(ctx, zoneId, null))
+							.then(Commands.argument("axis", StringArgumentType.word())
+									.suggests(AXIS_SUGGESTIONS)
+									.executes(ctx -> executeTeleportByZone(ctx, zoneId, StringArgumentType.getString(ctx, "axis"))))
+			);
+		}
+
+		for (Axis axis : Axis.values()) {
+			root.then(
+					Commands.literal(axis.id())
+							.then(Commands.argument("zone_id", StringArgumentType.word())
+									.suggests(zoneSuggestionsForAxis(axis))
+									.executes(ctx -> executeTeleportOnAxis(ctx, axis, StringArgumentType.getString(ctx, "zone_id"))))
+			);
+		}
+
+		root.then(
+				Commands.argument("axis", StringArgumentType.word())
+						.then(Commands.argument("zone_id", StringArgumentType.word())
+								.suggests(ZONE_SUGGESTIONS)
+								.executes(FarLandsCommand::executeTeleport))
+		);
+		return root;
 	}
 
 	@FunctionalInterface
@@ -252,11 +324,39 @@ public final class FarLandsCommand {
 			source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
 			return 0;
 		}
+		return executeLocateOnAxis(ctx, axis, zoneId);
+	}
+
+	private static int executeLocateOnAxis(CommandContext<CommandSourceStack> ctx, Axis axis, String zoneId) {
+		CommandSourceStack source = ctx.getSource();
 		ZoneRegistry.ZoneEntry entry = ZoneRegistry.findZone(axis, zoneId);
 		if (entry == null) {
 			source.sendFailure(Component.literal("Unknown zone '" + zoneId + "' on axis " + axis.id()));
 			return 0;
 		}
+		return sendLocateInfo(source, axis, entry);
+	}
+
+	private static int executeLocateByZone(CommandContext<CommandSourceStack> ctx, String zoneId, String rawAxis) {
+		CommandSourceStack source = ctx.getSource();
+		if (rawAxis != null) {
+			Axis axis = Axis.fromString(rawAxis);
+			if (axis == null) {
+				source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
+				return 0;
+			}
+			return executeLocateOnAxis(ctx, axis, zoneId);
+		}
+		ZoneRegistry.AxisZone resolved = ZoneRegistry.findZoneAnyAxis(zoneId);
+		if (resolved == null) {
+			source.sendFailure(Component.literal("Variation '" + zoneId
+					+ "' is not active on any configured axis (check enableTinyArmadillos or axisAssignments)."));
+			return 0;
+		}
+		return sendLocateInfo(source, resolved.axis(), resolved.entry());
+	}
+
+	private static int sendLocateInfo(CommandSourceStack source, Axis axis, ZoneRegistry.ZoneEntry entry) {
 		FarLandsConfig cfg = ConfigManager.get();
 		BlockPos startPos = axis.toBlockPos(cfg.farLandsStartDistance, entry.startDepth(), 72);
 		String range = entry.endDepth() == Integer.MAX_VALUE
@@ -272,12 +372,22 @@ public final class FarLandsCommand {
 		return 1;
 	}
 
+	public static int computeTeleportOffset(ZoneRegistry.ZoneEntry entry) {
+		String id = entry.zone().id();
+		int desired = switch (id) {
+			case "pure_void_end" -> 0;
+			case "giant_mushroom_flower" -> 200;
+			case "pitch_black_forest" -> Math.max(40, entry.length() / 6) + 16;
+			default -> 8;
+		};
+		if (entry.endDepth() == Integer.MAX_VALUE) {
+			return desired;
+		}
+		return Math.max(0, Math.min(desired, entry.length() - 1));
+	}
+
 	private static int executeTeleport(CommandContext<CommandSourceStack> ctx) {
 		CommandSourceStack source = ctx.getSource();
-		if (!(source.getEntity() instanceof ServerPlayer player)) {
-			source.sendFailure(Component.literal("Only players can use /farlands tp."));
-			return 0;
-		}
 		String rawAxis = StringArgumentType.getString(ctx, "axis");
 		String zoneId = StringArgumentType.getString(ctx, "zone_id");
 		Axis axis = Axis.fromString(rawAxis);
@@ -285,9 +395,72 @@ public final class FarLandsCommand {
 			source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
 			return 0;
 		}
+		return executeTeleportOnAxis(ctx, axis, zoneId);
+	}
+
+	private static int executeTeleportOnAxis(CommandContext<CommandSourceStack> ctx, Axis axis, String zoneId) {
+		CommandSourceStack source = ctx.getSource();
+		if (!ConfigManager.get().enabled) {
+			source.sendFailure(Component.literal("OrbitalFarlands is currently disabled in config. Enable it with /farlands config enabled true."));
+			return 0;
+		}
 		ZoneRegistry.ZoneEntry entry = ZoneRegistry.findZone(axis, zoneId);
 		if (entry == null) {
 			source.sendFailure(Component.literal("Unknown zone '" + zoneId + "' on axis " + axis.id()));
+			return 0;
+		}
+		return teleportToZone(source, axis, entry);
+	}
+
+	private static int executeTeleportByZone(CommandContext<CommandSourceStack> ctx, String zoneId, String rawAxis) {
+		CommandSourceStack source = ctx.getSource();
+		if (!ConfigManager.get().enabled) {
+			source.sendFailure(Component.literal("OrbitalFarlands is currently disabled in config. Enable it with /farlands config enabled true."));
+			return 0;
+		}
+		if (rawAxis != null) {
+			Axis axis = Axis.fromString(rawAxis);
+			if (axis == null) {
+				source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
+				return 0;
+			}
+			return executeTeleportOnAxis(ctx, axis, zoneId);
+		}
+		ZoneRegistry.AxisZone resolved = ZoneRegistry.findZoneAnyAxis(zoneId);
+		if (resolved == null) {
+			source.sendFailure(Component.literal("Variation '" + zoneId
+					+ "' is not active on any configured axis (check enableTinyArmadillos or axisAssignments)."));
+			return 0;
+		}
+		return teleportToZone(source, resolved.axis(), resolved.entry());
+	}
+
+	private static int executeTeleportRelative(CommandContext<CommandSourceStack> ctx, int step) {
+		CommandSourceStack source = ctx.getSource();
+		if (!(source.getEntity() instanceof ServerPlayer player)) {
+			source.sendFailure(Component.literal("Only players can use Far Lands teleport commands."));
+			return 0;
+		}
+		if (!ConfigManager.get().enabled) {
+			source.sendFailure(Component.literal("OrbitalFarlands is currently disabled in config. Enable it with /farlands config enabled true."));
+			return 0;
+		}
+		ZoneRegistry.AxisZone target = ZoneRegistry.getAdjacentZone(player.getBlockX(), player.getBlockZ(), step);
+		if (target == null) {
+			source.sendFailure(Component.literal("No active Far Lands variations are configured."));
+			return 0;
+		}
+		return teleportToZone(source, target.axis(), target.entry());
+	}
+
+	private static int teleportToZone(CommandSourceStack source, Axis axis, ZoneRegistry.ZoneEntry entry) {
+		if (!(source.getEntity() instanceof ServerPlayer player)) {
+			source.sendFailure(Component.literal("Only players can use Far Lands teleport commands."));
+			return 0;
+		}
+		FarLandsConfig cfg = ConfigManager.get();
+		if (!cfg.enabled) {
+			source.sendFailure(Component.literal("OrbitalFarlands is currently disabled in config. Enable it with /farlands config enabled true."));
 			return 0;
 		}
 
@@ -297,8 +470,7 @@ public final class FarLandsCommand {
 			return 0;
 		}
 
-		FarLandsConfig cfg = ConfigManager.get();
-		int offsetIntoZone = entry.zone().id().equals("pure_void_end") ? 1 : 8;
+		int offsetIntoZone = computeTeleportOffset(entry);
 		BlockPos targetXZ = axis.toBlockPos(cfg.farLandsStartDistance, entry.startDepth() + offsetIntoZone, 72);
 
 		// Force chunk load to find a safe landing height or build a safety stone platform
@@ -308,7 +480,7 @@ public final class FarLandsCommand {
 		double safeY;
 		BlockPos support = new BlockPos(targetXZ.getX(), surfaceY - 1, targetXZ.getZ());
 		BlockState belowState = overworld.getBlockState(support);
-		if (surfaceY <= overworld.getMinY() + 1 || !belowState.getFluidState().isEmpty() || (entry.zone().isVoidZone() && belowState.isAir())) {
+		if (surfaceY <= overworld.getMinY() + 1 || !belowState.getFluidState().isEmpty() || belowState.isAir()) {
 			int platformY = 72;
 			BlockState stone = Blocks.STONE.defaultBlockState();
 			for (int dx = -1; dx <= 1; dx++) {
@@ -336,7 +508,8 @@ public final class FarLandsCommand {
 
 		source.sendSuccess(
 				() -> Component.literal("Teleported to " + entry.zone().displayName()
-						+ " [" + axis.displayLabel() + "] at (" + targetXZ.getX() + ", " + (int) safeY + ", " + targetXZ.getZ() + ")")
+						+ " (" + entry.zone().id() + ") [" + axis.displayLabel() + "] at ("
+						+ targetXZ.getX() + ", " + (int) safeY + ", " + targetXZ.getZ() + ")")
 						.withStyle(ChatFormatting.GREEN),
 				true
 		);

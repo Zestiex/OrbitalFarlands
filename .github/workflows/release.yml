@@ -141,15 +141,15 @@ jobs:
 
           RELEASE_NOTES="$(cat <<EOF
           ## Compatibility
-          - **Minecraft:** ${MC_VERSION} (100% server-side — vanilla clients need no mods or resource packs)
+          - **Minecraft:** ${MC_VERSION} — works on both **dedicated servers** (100% server-side; vanilla clients need zero mods or resource packs) and **singleplayer / Open-to-LAN**
           - **Fabric Loader:** >=${LOADER_VERSION}
           - **Fabric API:** ${FABRIC_API_VERSION}
           - **Java:** 25+
 
           ## Installation
           1. Download \`$(basename "${MAIN_JAR}")\` from the assets below (do not install \`-sources.jar\`).
-          2. Place it in your Fabric dedicated server's \`mods/\` folder alongside Fabric API.
-          3. Start the server; configuration is generated automatically at \`config/orbital_farlands.json\`.
+          2. Place it in your Fabric dedicated server's or singleplayer Fabric client's \`mods/\` folder alongside Fabric API.
+          3. Start the server or launch singleplayer; configuration is generated automatically at \`config/orbital_farlands.json\`.
           EOF
           )"
 
