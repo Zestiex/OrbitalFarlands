@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "farLandsStartDistance": 12550821,
+  "zoneLengthMultiplier": 1.0,
+  "suppressVanillaStructures": true,
+  "enableFastRavagers": true,
+  "enableTinyArmadillos": true,
+  "enablePitchBlackDarkness": true,
+  "disableFireworksInDeepZones": true,
+  "axisAssignments": {
+    "POS_X": "WEMMBU",
+    "POS_Z": "SPOKE",
+    "NEG_X": "WEST_MUSHROOM",
+    "NEG_Z": "CLASSIC_ONLY"
+  }
+}

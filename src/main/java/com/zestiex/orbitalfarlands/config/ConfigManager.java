@@ -13,6 +13,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 /**
  * Handles reading, writing, and reloading {@code config/orbital_farlands.json}.
@@ -87,6 +88,29 @@ public final class ConfigManager {
 		FarLandsConfig reloaded = load(getConfigPath());
 		ZoneRegistry.rebuild();
 		return reloaded;
+	}
+
+	/**
+	 * Applies a mutation to the active config, sanitizes it, persists to disk, and rebuilds zones.
+	 */
+	public static synchronized FarLandsConfig updateAndSave(Consumer<FarLandsConfig> mutator) {
+		mutator.accept(config);
+		config.sanitize();
+		save(getConfigPath(), config);
+		ZoneRegistry.rebuild();
+		return config;
+	}
+
+	/**
+	 * Resets configuration back to default values, persists to disk, and rebuilds zones.
+	 */
+	public static synchronized FarLandsConfig reset() {
+		FarLandsConfig fresh = new FarLandsConfig();
+		fresh.sanitize();
+		config = fresh;
+		save(getConfigPath(), fresh);
+		ZoneRegistry.rebuild();
+		return fresh;
 	}
 
 	/**

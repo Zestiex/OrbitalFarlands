@@ -1,6 +1,9 @@
 package com.zestiex.orbitalfarlands.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -25,6 +28,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Registers the {@code /farlands} operator command suite.
@@ -62,13 +66,87 @@ public final class FarLandsCommand {
 						.then(Commands.literal("info").executes(FarLandsCommand::executeInfo))
 						.then(Commands.literal("list").executes(FarLandsCommand::executeList))
 						.then(Commands.literal("reload").executes(FarLandsCommand::executeReload))
+						.then(Commands.literal("locate")
+								.then(Commands.argument("axis", StringArgumentType.word())
+										.suggests(AXIS_SUGGESTIONS)
+										.then(Commands.argument("zone_id", StringArgumentType.word())
+												.suggests(ZONE_SUGGESTIONS)
+												.executes(FarLandsCommand::executeLocate))))
 						.then(Commands.literal("tp")
 								.then(Commands.argument("axis", StringArgumentType.word())
 										.suggests(AXIS_SUGGESTIONS)
 										.then(Commands.argument("zone_id", StringArgumentType.word())
 												.suggests(ZONE_SUGGESTIONS)
 												.executes(FarLandsCommand::executeTeleport))))
+						.then(Commands.literal("config")
+								.executes(FarLandsCommand::executeConfigShow)
+								.then(Commands.literal("reset").executes(FarLandsCommand::executeConfigReset))
+								.then(Commands.literal("enabled")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "enabled", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.enabled = v))))
+								.then(Commands.literal("start_distance")
+										.then(Commands.argument("blocks", IntegerArgumentType.integer(16))
+												.executes(ctx -> {
+													int blocks = IntegerArgumentType.getInteger(ctx, "blocks");
+													return applyConfigChange(ctx, "farLandsStartDistance=" + blocks,
+															cfg -> cfg.farLandsStartDistance = blocks);
+												})))
+								.then(Commands.literal("zone_multiplier")
+										.then(Commands.argument("multiplier", DoubleArgumentType.doubleArg(0.01))
+												.executes(ctx -> {
+													double mult = DoubleArgumentType.getDouble(ctx, "multiplier");
+													return applyConfigChange(ctx, "zoneLengthMultiplier=" + mult,
+															cfg -> cfg.zoneLengthMultiplier = mult);
+												})))
+								.then(Commands.literal("fireworks_block")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "disableFireworksInDeepZones", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.disableFireworksInDeepZones = v))))
+								.then(Commands.literal("fast_ravagers")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "enableFastRavagers", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.enableFastRavagers = v))))
+								.then(Commands.literal("tiny_armadillos")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "enableTinyArmadillos", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.enableTinyArmadillos = v))))
+								.then(Commands.literal("pitch_black_darkness")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "enablePitchBlackDarkness", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.enablePitchBlackDarkness = v))))
+								.then(Commands.literal("suppress_structures")
+										.then(Commands.argument("value", BoolArgumentType.bool())
+												.executes(ctx -> updateFlag(ctx, "suppressVanillaStructures", BoolArgumentType.getBool(ctx, "value"),
+														(cfg, v) -> cfg.suppressVanillaStructures = v)))))
 		);
+	}
+
+	@FunctionalInterface
+	private interface BooleanConfigSetter {
+		void set(FarLandsConfig cfg, boolean value);
+	}
+
+	private static int updateFlag(
+			CommandContext<CommandSourceStack> ctx,
+			String key,
+			boolean value,
+			BooleanConfigSetter setter
+	) {
+		return applyConfigChange(ctx, key + "=" + value, cfg -> setter.set(cfg, value));
+	}
+
+	private static int applyConfigChange(
+			CommandContext<CommandSourceStack> ctx,
+			String summary,
+			Consumer<FarLandsConfig> mutator
+	) {
+		ConfigManager.updateAndSave(mutator);
+		ctx.getSource().sendSuccess(
+				() -> Component.literal("Updated OrbitalFarlands config: " + summary).withStyle(ChatFormatting.GREEN),
+				true
+		);
+		return 1;
 	}
 
 	private static int executeInfo(CommandContext<CommandSourceStack> ctx) {
@@ -133,6 +211,63 @@ public final class FarLandsCommand {
 						+ ", start=" + cfg.farLandsStartDistance
 						+ ", zoneLengthMultiplier=" + cfg.zoneLengthMultiplier + ")").withStyle(ChatFormatting.GREEN),
 				true
+		);
+		return 1;
+	}
+
+	private static int executeConfigShow(CommandContext<CommandSourceStack> ctx) {
+		FarLandsConfig cfg = ConfigManager.get();
+		ctx.getSource().sendSuccess(
+				() -> Component.literal("OrbitalFarlands Config (" + ConfigManager.getConfigPath().getFileName() + "): "
+						+ "enabled=" + cfg.enabled
+						+ ", startDistance=" + cfg.farLandsStartDistance
+						+ ", zoneLengthMultiplier=" + cfg.zoneLengthMultiplier
+						+ ", suppressVanillaStructures=" + cfg.suppressVanillaStructures
+						+ ", disableFireworksInDeepZones=" + cfg.disableFireworksInDeepZones
+						+ ", enableFastRavagers=" + cfg.enableFastRavagers
+						+ ", enableTinyArmadillos=" + cfg.enableTinyArmadillos
+						+ ", enablePitchBlackDarkness=" + cfg.enablePitchBlackDarkness
+						+ ", axes=" + cfg.axisAssignments).withStyle(ChatFormatting.AQUA),
+				false
+		);
+		return 1;
+	}
+
+	private static int executeConfigReset(CommandContext<CommandSourceStack> ctx) {
+		FarLandsConfig cfg = ConfigManager.reset();
+		ctx.getSource().sendSuccess(
+				() -> Component.literal("Reset OrbitalFarlands config to defaults (start=" + cfg.farLandsStartDistance
+						+ ", zoneLengthMultiplier=" + cfg.zoneLengthMultiplier + ")").withStyle(ChatFormatting.YELLOW),
+				true
+		);
+		return 1;
+	}
+
+	private static int executeLocate(CommandContext<CommandSourceStack> ctx) {
+		CommandSourceStack source = ctx.getSource();
+		String rawAxis = StringArgumentType.getString(ctx, "axis");
+		String zoneId = StringArgumentType.getString(ctx, "zone_id");
+		Axis axis = Axis.fromString(rawAxis);
+		if (axis == null) {
+			source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
+			return 0;
+		}
+		ZoneRegistry.ZoneEntry entry = ZoneRegistry.findZone(axis, zoneId);
+		if (entry == null) {
+			source.sendFailure(Component.literal("Unknown zone '" + zoneId + "' on axis " + axis.id()));
+			return 0;
+		}
+		FarLandsConfig cfg = ConfigManager.get();
+		BlockPos startPos = axis.toBlockPos(cfg.farLandsStartDistance, entry.startDepth(), 72);
+		String range = entry.endDepth() == Integer.MAX_VALUE
+				? (entry.startDepth() + "+")
+				: (entry.startDepth() + ".." + entry.endDepth());
+		String fw = entry.zone().allowsFireworks() ? "Allowed" : "BLOCKED";
+		source.sendSuccess(
+				() -> Component.literal(entry.zone().displayName() + " (" + entry.zone().id() + ") ["
+						+ axis.displayLabel() + "] starts at Overworld (" + startPos.getX() + ", ~, " + startPos.getZ()
+						+ ") | depth " + range + " | Fireworks: " + fw).withStyle(ChatFormatting.GOLD),
+				false
 		);
 		return 1;
 	}

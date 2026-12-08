@@ -52,6 +52,22 @@ class FarLandsModTest {
 		loaded.sanitize();
 		assertEquals(16, loaded.farLandsStartDistance);
 		assertEquals(1.0, loaded.zoneLengthMultiplier);
+
+		ConfigManager.updateAndSave(cfg -> {
+			cfg.farLandsStartDistance = 2000;
+			cfg.zoneLengthMultiplier = 0.25;
+		});
+		assertEquals(2000, ConfigManager.get().farLandsStartDistance);
+		assertEquals(0.25, ConfigManager.get().zoneLengthMultiplier);
+
+		FarLandsConfig reset = ConfigManager.reset();
+		assertEquals(12_550_821, reset.farLandsStartDistance);
+		assertEquals(1.0, reset.zoneLengthMultiplier);
+
+		Path repoConfig = Path.of("config", "orbital_farlands.json");
+		assertTrue(Files.exists(repoConfig));
+		FarLandsConfig repoLoaded = ConfigManager.load(repoConfig);
+		assertEquals(12_550_821, repoLoaded.farLandsStartDistance);
 	}
 
 	@Test
