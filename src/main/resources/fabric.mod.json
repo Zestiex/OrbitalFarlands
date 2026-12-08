@@ -3,7 +3,7 @@
 	"id": "orbital_farlands",
 	"version": "${version}",
 	"name": "Orbital Farlands",
-	"description": "Server-side Fabric mod for Minecraft 26.3.",
+	"description": "100% server-side Unstable SMP-style Far Lands progression across +X, +Z, -X, and -Z for Minecraft 26.3.",
 	"authors": [
 		"Zestiex"
 	],

@@ -3,7 +3,10 @@
 	"package": "com.zestiex.orbitalfarlands.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"server": [
-		"MinecraftServerMixin"
+		"NoiseChunkGeneratorMixin",
+		"ChunkGeneratorMixin",
+		"FireworkRocketItemMixin",
+		"FluidStateMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

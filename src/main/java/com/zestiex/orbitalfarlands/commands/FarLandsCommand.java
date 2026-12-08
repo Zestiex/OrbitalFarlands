@@ -1,0 +1,210 @@
+package com.zestiex.orbitalfarlands.commands;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.zestiex.orbitalfarlands.config.ConfigManager;
+import com.zestiex.orbitalfarlands.config.FarLandsConfig;
+import com.zestiex.orbitalfarlands.core.Axis;
+import com.zestiex.orbitalfarlands.core.ZoneRegistry;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Registers the {@code /farlands} operator command suite.
+ */
+public final class FarLandsCommand {
+	private static final SuggestionProvider<CommandSourceStack> AXIS_SUGGESTIONS = (ctx, builder) ->
+			SharedSuggestionProvider.suggest(
+					Arrays.stream(Axis.values()).map(Axis::id),
+					builder
+			);
+
+	private static final SuggestionProvider<CommandSourceStack> ZONE_SUGGESTIONS = (ctx, builder) -> {
+		String rawAxis = StringArgumentType.getString(ctx, "axis");
+		Axis axis = Axis.fromString(rawAxis);
+		if (axis == null) {
+			return builder.buildFuture();
+		}
+		return SharedSuggestionProvider.suggest(
+				ZoneRegistry.getZonesForAxis(axis).stream().map(entry -> entry.zone().id()),
+				builder
+		);
+	};
+
+	private FarLandsCommand() {
+	}
+
+	public static void register() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> registerCommands(dispatcher));
+	}
+
+	private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(
+				Commands.literal("farlands")
+						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+						.then(Commands.literal("info").executes(FarLandsCommand::executeInfo))
+						.then(Commands.literal("list").executes(FarLandsCommand::executeList))
+						.then(Commands.literal("reload").executes(FarLandsCommand::executeReload))
+						.then(Commands.literal("tp")
+								.then(Commands.argument("axis", StringArgumentType.word())
+										.suggests(AXIS_SUGGESTIONS)
+										.then(Commands.argument("zone_id", StringArgumentType.word())
+												.suggests(ZONE_SUGGESTIONS)
+												.executes(FarLandsCommand::executeTeleport))))
+		);
+	}
+
+	private static int executeInfo(CommandContext<CommandSourceStack> ctx) {
+		CommandSourceStack source = ctx.getSource();
+		BlockPos pos = BlockPos.containing(source.getPosition());
+		ZoneRegistry.ZoneLookup lookup = ZoneRegistry.lookup(pos.getX(), pos.getZ());
+		if (lookup == null) {
+			int dist = ConfigManager.get().farLandsStartDistance;
+			source.sendSuccess(
+					() -> Component.literal("Location: Normal Overworld (Far Lands begin at ±" + dist + ")")
+							.withStyle(ChatFormatting.YELLOW),
+					false
+			);
+			return 1;
+		}
+		String fwStatus = lookup.zone().allowsFireworks() ? "Allowed" : "BLOCKED";
+		ChatFormatting fwColor = lookup.zone().allowsFireworks() ? ChatFormatting.GREEN : ChatFormatting.RED;
+		source.sendSuccess(
+				() -> Component.literal("Axis: ").withStyle(ChatFormatting.GRAY)
+						.append(Component.literal(lookup.axis().displayLabel()).withStyle(ChatFormatting.AQUA))
+						.append(Component.literal(" | Zone: ").withStyle(ChatFormatting.GRAY))
+						.append(Component.literal(lookup.zone().displayName() + " (" + lookup.zone().id() + ")").withStyle(ChatFormatting.GOLD))
+						.append(Component.literal(" | Depth: ").withStyle(ChatFormatting.GRAY))
+						.append(Component.literal(lookup.depth() + " (local " + lookup.localDepth() + ")").withStyle(ChatFormatting.WHITE))
+						.append(Component.literal(" | Fireworks: ").withStyle(ChatFormatting.GRAY))
+						.append(Component.literal(fwStatus).withStyle(fwColor)),
+				false
+		);
+		return 1;
+	}
+
+	private static int executeList(CommandContext<CommandSourceStack> ctx) {
+		CommandSourceStack source = ctx.getSource();
+		FarLandsConfig cfg = ConfigManager.get();
+		source.sendSuccess(
+				() -> Component.literal("OrbitalFarlands Zones (start=" + cfg.farLandsStartDistance
+						+ ", mult=" + cfg.zoneLengthMultiplier + "):").withStyle(ChatFormatting.GOLD),
+				false
+		);
+		for (Axis axis : Axis.values()) {
+			List<ZoneRegistry.ZoneEntry> entries = ZoneRegistry.getZonesForAxis(axis);
+			StringBuilder sb = new StringBuilder();
+			sb.append(axis.displayLabel()).append(" (").append(axis.id()).append("): ");
+			for (int i = 0; i < entries.size(); i++) {
+				ZoneRegistry.ZoneEntry entry = entries.get(i);
+				if (i > 0) {
+					sb.append(", ");
+				}
+				String end = entry.endDepth() == Integer.MAX_VALUE ? "+" : (".." + entry.endDepth());
+				sb.append(entry.zone().id()).append("[").append(entry.startDepth()).append(end).append("]");
+			}
+			String line = sb.toString();
+			source.sendSuccess(() -> Component.literal(line).withStyle(ChatFormatting.GRAY), false);
+		}
+		return 1;
+	}
+
+	private static int executeReload(CommandContext<CommandSourceStack> ctx) {
+		FarLandsConfig cfg = ConfigManager.reload();
+		ctx.getSource().sendSuccess(
+				() -> Component.literal("Reloaded OrbitalFarlands config (enabled=" + cfg.enabled
+						+ ", start=" + cfg.farLandsStartDistance
+						+ ", zoneLengthMultiplier=" + cfg.zoneLengthMultiplier + ")").withStyle(ChatFormatting.GREEN),
+				true
+		);
+		return 1;
+	}
+
+	private static int executeTeleport(CommandContext<CommandSourceStack> ctx) {
+		CommandSourceStack source = ctx.getSource();
+		if (!(source.getEntity() instanceof ServerPlayer player)) {
+			source.sendFailure(Component.literal("Only players can use /farlands tp."));
+			return 0;
+		}
+		String rawAxis = StringArgumentType.getString(ctx, "axis");
+		String zoneId = StringArgumentType.getString(ctx, "zone_id");
+		Axis axis = Axis.fromString(rawAxis);
+		if (axis == null) {
+			source.sendFailure(Component.literal("Unknown axis: " + rawAxis + " (use pos_x, neg_x, pos_z, neg_z)"));
+			return 0;
+		}
+		ZoneRegistry.ZoneEntry entry = ZoneRegistry.findZone(axis, zoneId);
+		if (entry == null) {
+			source.sendFailure(Component.literal("Unknown zone '" + zoneId + "' on axis " + axis.id()));
+			return 0;
+		}
+
+		ServerLevel overworld = source.getServer().getLevel(Level.OVERWORLD);
+		if (overworld == null) {
+			source.sendFailure(Component.literal("Overworld dimension is not available."));
+			return 0;
+		}
+
+		FarLandsConfig cfg = ConfigManager.get();
+		int offsetIntoZone = entry.zone().id().equals("pure_void_end") ? 1 : 8;
+		BlockPos targetXZ = axis.toBlockPos(cfg.farLandsStartDistance, entry.startDepth() + offsetIntoZone, 72);
+
+		// Force chunk load to find a safe landing height or build a safety stone platform
+		overworld.getChunk(targetXZ.getX() >> 4, targetXZ.getZ() >> 4);
+		int surfaceY = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, targetXZ.getX(), targetXZ.getZ());
+
+		double safeY;
+		BlockPos support = new BlockPos(targetXZ.getX(), surfaceY - 1, targetXZ.getZ());
+		BlockState belowState = overworld.getBlockState(support);
+		if (surfaceY <= overworld.getMinY() + 1 || !belowState.getFluidState().isEmpty() || (entry.zone().isVoidZone() && belowState.isAir())) {
+			int platformY = 72;
+			BlockState stone = Blocks.STONE.defaultBlockState();
+			for (int dx = -1; dx <= 1; dx++) {
+				for (int dz = -1; dz <= 1; dz++) {
+					overworld.setBlockAndUpdate(new BlockPos(targetXZ.getX() + dx, platformY, targetXZ.getZ() + dz), stone);
+					overworld.setBlockAndUpdate(new BlockPos(targetXZ.getX() + dx, platformY + 1, targetXZ.getZ() + dz), Blocks.AIR.defaultBlockState());
+					overworld.setBlockAndUpdate(new BlockPos(targetXZ.getX() + dx, platformY + 2, targetXZ.getZ() + dz), Blocks.AIR.defaultBlockState());
+				}
+			}
+			safeY = platformY + 1.0;
+		} else {
+			safeY = Math.max(overworld.getMinY() + 2, surfaceY);
+		}
+
+		player.teleportTo(
+				overworld,
+				targetXZ.getX() + 0.5,
+				safeY,
+				targetXZ.getZ() + 0.5,
+				Set.of(),
+				player.getYRot(),
+				player.getXRot(),
+				false
+		);
+
+		source.sendSuccess(
+				() -> Component.literal("Teleported to " + entry.zone().displayName()
+						+ " [" + axis.displayLabel() + "] at (" + targetXZ.getX() + ", " + (int) safeY + ", " + targetXZ.getZ() + ")")
+						.withStyle(ChatFormatting.GREEN),
+				true
+		);
+		return 1;
+	}
+}
