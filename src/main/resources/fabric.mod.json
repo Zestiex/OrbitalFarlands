@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "orbital_farlands",
+	"version": "${version}",
+	"name": "Orbital Farlands",
+	"description": "Server-side Fabric mod for Minecraft 26.3.",
+	"authors": [
+		"Zestiex"
+	],
+	"contact": {
+		"sources": "https://github.com/Zestiex/OrbitalFarlands"
+	},
+	"license": "MIT",
+	"environment": "server",
+	"entrypoints": {
+		"server": [
+			"com.zestiex.orbitalfarlands.OrbitalFarlandsMod"
+		]
+	},
+	"mixins": [
+		"orbital_farlands.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

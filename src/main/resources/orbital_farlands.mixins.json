@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "com.zestiex.orbitalfarlands.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"server": [
+		"MinecraftServerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
