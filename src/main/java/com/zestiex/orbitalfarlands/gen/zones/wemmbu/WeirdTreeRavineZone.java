@@ -69,8 +69,10 @@ public class WeirdTreeRavineZone extends FarLandsZone {
 			long worldSeed
 	) {
 		if (inGreatDivide(localDepth, zoneLength, worldZ)) {
-			for (int y = minY; y <= -60; y++) {
-				setSectionBlock(chunk, lx, y, lz, y == minY ? BEDROCK : DEEPSLATE);
+			int cap = Math.min(-60, maxY);
+			if (minY <= cap) {
+				setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+				fillSolidRange(chunk, lx, lz, minY + 1, cap, DEEPSLATE);
 			}
 			return;
 		}

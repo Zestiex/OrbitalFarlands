@@ -10,6 +10,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * +X #12 (13200-14400): Deteriorating Far Lands with thinning solid strips, holes in bedrock,
@@ -41,11 +42,13 @@ public class DeterioratingFarLandsZone extends FarLandsZone {
 		if (!isSolidStrip(worldX, localDepth, zoneLength)) {
 			return y == 62 ? WATER : AIR;
 		}
-		double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x1205L) - p * 0.28;
+		double penalty = p * 0.28;
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1205L);
+		double density = col.densityAt(y) - penalty;
 		if (density <= 0.0) {
 			return y == 62 ? WATER : AIR;
 		}
-		double above = FarLandsNoise.betaOverflowDensity(worldX, y + 1, worldZ, worldSeed ^ 0x1205L) - p * 0.28;
+		double above = col.densityAt(y + 1) - penalty;
 		if (above <= 0.0 && y >= 50) {
 			return GRASS;
 		}
@@ -74,13 +77,30 @@ public class DeterioratingFarLandsZone extends FarLandsZone {
 			setSectionBlock(chunk, lx, 62, lz, WATER);
 			return;
 		}
-		int topClamp = Math.min(maxY, 196);
+		double penalty = p * 0.28;
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1205L);
+		int topClamp = Math.min(Math.min(maxY, 196), col.maxPossibleSolidY());
+		int solidYMax = FarLandsNoise.BetaOverflowColumn.guaranteedSolidYMax(penalty);
+		int loopFloor = Math.max(solidYMax + 1, minY + 1);
 		boolean prevSolid = false;
 		boolean placedAt62 = false;
-		for (int y = topClamp; y > minY; y--) {
-			double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x1205L) - p * 0.28;
+		int sectionsCount = chunk.getSectionsCount();
+		int cachedSecY = Integer.MIN_VALUE;
+		LevelChunkSection cachedSec = null;
+
+		for (int y = topClamp; y >= loopFloor; y--) {
+			double density = col.densityAt(y) - penalty;
 			if (density > 0.0) {
-				setSectionBlock(chunk, lx, y, lz, (!prevSolid && y >= 50) ? GRASS : (y < 0 ? DEEPSLATE : STONE));
+				BlockState state = (!prevSolid && y >= 50) ? GRASS : (y < 0 ? DEEPSLATE : STONE);
+				int secY = y >> 4;
+				if (secY != cachedSecY) {
+					cachedSecY = secY;
+					int secIdx = chunk.getSectionIndex(y);
+					cachedSec = (secIdx >= 0 && secIdx < sectionsCount) ? chunk.getSection(secIdx) : null;
+				}
+				if (cachedSec != null) {
+					cachedSec.setBlockState(lx, y & 15, lz, state, false);
+				}
 				if (y == 62) {
 					placedAt62 = true;
 				}
@@ -89,6 +109,9 @@ public class DeterioratingFarLandsZone extends FarLandsZone {
 				prevSolid = false;
 			}
 		}
+
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(solidYMax, topClamp), DEEPSLATE);
+
 		if (!placedAt62) {
 			setSectionBlock(chunk, lx, 62, lz, WATER);
 		}

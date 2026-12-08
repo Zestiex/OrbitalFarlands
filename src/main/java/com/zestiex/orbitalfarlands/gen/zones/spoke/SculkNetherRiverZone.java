@@ -73,13 +73,21 @@ public class SculkNetherRiverZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		int top = surfaceHeight(worldX, worldZ, worldSeed);
+		double riverCenter = Math.sin(worldZ * 0.015) * 32.0;
+		double dist = Math.abs(worldX - riverCenter);
+		boolean inRiver = dist <= 10.0;
+		int top;
+		if (inRiver) {
+			double t = dist / 10.0;
+			top = 54 + (int) Math.round(t * t * 8.0);
+		} else {
+			double hills = FarLandsNoise.fbm2D(worldX * 0.015, worldZ * 0.015, worldSeed ^ 0xA901L, 3, 2.0, 0.5);
+			top = 68 + (int) Math.round(hills * 12.0);
+		}
 		boolean sculk = FarLandsNoise.noise2D(worldX * 0.08, worldZ * 0.08, worldSeed ^ 0xA909L) > 0.1;
 		fillHeightColumn(chunk, lx, lz, minY, maxY, top, sculk ? SCULK : GRASS, DIRT);
-		if (inRiverChannel(worldX, worldZ)) {
-			for (int y = Math.max(minY, top + 1); y <= Math.min(62, maxY); y++) {
-				setSectionBlock(chunk, lx, y, lz, WATER);
-			}
+		if (inRiver) {
+			fillSolidRange(chunk, lx, lz, Math.max(minY, top + 1), Math.min(62, maxY), WATER);
 		}
 	}
 
@@ -87,13 +95,15 @@ public class SculkNetherRiverZone extends FarLandsZone {
 	public void decorateChunk(WorldGenLevel level, ChunkAccess chunk, ZoneRegistry.ZoneLookup centerLookup, RandomSource random, long worldSeed) {
 		int baseX = chunk.getPos().getMinBlockX();
 		int baseZ = chunk.getPos().getMinBlockZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int lx = 0; lx < 16; lx++) {
 			for (int lz = 0; lz < 16; lz++) {
 				if (random.nextFloat() < 0.04f) {
 					int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
-					if (y > 63 && level.getBlockState(new BlockPos(baseX + lx, y, baseZ + lz)).is(Blocks.SCULK)) {
-						CustomFeaturePlacer.setBlockIfAir(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), SCULK_SENSOR);
+					if (y > 63 && level.getBlockState(cursor.set(baseX + lx, y, baseZ + lz)).is(Blocks.SCULK)) {
+						cursor.setY(y + 1);
+						CustomFeaturePlacer.setBlockIfAir(level, cursor, SCULK_SENSOR);
 					}
 				}
 			}

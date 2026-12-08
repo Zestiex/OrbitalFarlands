@@ -11,6 +11,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * +X #3 (2400-3600): Void-Spliced Far Lands with full-column void cuts, suspended lava,
@@ -24,19 +25,19 @@ public class VoidSplicedZone extends FarLandsZone {
 	}
 
 	private static boolean isVoidCut(int worldX, int worldZ) {
-		int cx = Math.floorDiv(worldX, 16);
-		int cz = Math.floorDiv(worldZ, 16);
+		int cx = worldX >> 4;
+		int cz = worldZ >> 4;
 		if (Math.floorMod(cx * 31 + cz * 17, 5) == 0) {
 			return true;
 		}
-		return Math.floorMod(worldX, 16) < 3;
+		return (worldX & 15) < 3;
 	}
 
 	@Override
 	public BlockState getBlockState(int worldX, int y, int worldZ, int depth, int localDepth, int zoneLength, long worldSeed) {
 		if (isVoidCut(worldX, worldZ)) {
 			// Suspended lava pocket over the void
-			if (y >= 44 && y <= 46 && Math.floorMod(worldX, 16) == 7 && Math.floorMod(worldZ, 16) == 7) {
+			if (y >= 44 && y <= 46 && (worldX & 15) == 7 && (worldZ & 15) == 7) {
 				return LAVA;
 			}
 			return AIR;
@@ -44,14 +45,15 @@ public class VoidSplicedZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x333L);
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x333L);
+		double density = col.densityAt(y);
 		if (density <= 0.0) {
 			if (y == 32 && FarLandsNoise.hash01(worldSeed ^ 0x99L, worldX >> 2, 0, worldZ >> 2) < 0.06) {
 				return LAVA;
 			}
 			return AIR;
 		}
-		double above = FarLandsNoise.betaOverflowDensity(worldX, y + 1, worldZ, worldSeed ^ 0x333L);
+		double above = col.densityAt(y + 1);
 		if (above <= 0.0 && y >= 50) {
 			return GRASS;
 		}
@@ -73,32 +75,53 @@ public class VoidSplicedZone extends FarLandsZone {
 			long worldSeed
 	) {
 		if (isVoidCut(worldX, worldZ)) {
-			if (Math.floorMod(worldX, 16) == 7 && Math.floorMod(worldZ, 16) == 7) {
-				for (int y = 44; y <= 46; y++) {
-					setSectionBlock(chunk, lx, y, lz, LAVA);
-				}
+			if ((worldX & 15) == 7 && (worldZ & 15) == 7) {
+				fillSolidRange(chunk, lx, lz, Math.max(minY, 44), Math.min(maxY, 46), LAVA);
 			}
 			return;
 		}
+		if (maxY < minY) {
+			return;
+		}
 
-		int topClamp = Math.min(maxY, 215);
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x333L);
+		int topClamp = Math.min(Math.min(maxY, 215), col.maxPossibleSolidY());
+		int nonNegMinY = Math.max(0, minY);
 		boolean prevSolid = false;
-		for (int y = topClamp; y >= minY; y--) {
+		boolean lavaAt32 = FarLandsNoise.hash01(worldSeed ^ 0x99L, worldX >> 2, 0, worldZ >> 2) < 0.06;
+		int sectionsCount = chunk.getSectionsCount();
+		int cachedSecY = Integer.MIN_VALUE;
+		LevelChunkSection cachedSec = null;
+
+		for (int y = topClamp; y >= nonNegMinY; y--) {
 			if (y == minY) {
 				setSectionBlock(chunk, lx, y, lz, BEDROCK);
 				continue;
 			}
-			double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x333L);
+			double density = col.densityAt(y);
 			if (density > 0.0) {
-				BlockState state = (!prevSolid && y >= 50) ? GRASS : (y < 0 ? DEEPSLATE : STONE);
-				setSectionBlock(chunk, lx, y, lz, state);
+				BlockState state = (!prevSolid && y >= 50) ? GRASS : STONE;
+				int secY = y >> 4;
+				if (secY != cachedSecY) {
+					cachedSecY = secY;
+					int secIdx = chunk.getSectionIndex(y);
+					cachedSec = (secIdx >= 0 && secIdx < sectionsCount) ? chunk.getSection(secIdx) : null;
+				}
+				if (cachedSec != null) {
+					cachedSec.setBlockState(lx, y & 15, lz, state, false);
+				}
 				prevSolid = true;
 			} else {
-				if (y == 32 && FarLandsNoise.hash01(worldSeed ^ 0x99L, worldX >> 2, 0, worldZ >> 2) < 0.06) {
-					setSectionBlock(chunk, lx, y, lz, LAVA);
+				if (y == 32 && lavaAt32) {
+					setSectionBlock(chunk, lx, 32, lz, LAVA);
 				}
 				prevSolid = false;
 			}
+		}
+
+		if (minY < 0 && minY <= topClamp) {
+			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, topClamp), DEEPSLATE);
 		}
 	}
 

@@ -30,8 +30,8 @@ public class RedPlainsZone extends FarLandsZone {
 		int h = 72 + (int) Math.round(hills * 16.0);
 		int jutStart = Math.max(100, zoneLength - 100);
 		if (localDepth >= jutStart) {
-			int cx = Math.floorDiv(worldX, 16);
-			int cz = Math.floorDiv(worldZ, 16);
+			int cx = worldX >> 4;
+			int cz = worldZ >> 4;
 			if (FarLandsNoise.hash01(worldSeed ^ 0xA309L, cx, 0, cz) < 0.65) {
 				h += 20 + (int) Math.floor(FarLandsNoise.hash01(worldSeed ^ 0xA311L, cx, 1, cz) * 21.0);
 			}

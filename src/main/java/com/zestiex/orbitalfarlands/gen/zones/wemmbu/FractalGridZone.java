@@ -17,9 +17,14 @@ public class FractalGridZone extends FarLandsZone {
 		int step = Math.max(2, 2 + localDepth / 150);
 		int mx = Math.floorMod(worldX, step);
 		int mz = Math.floorMod(worldZ, step);
+		if (mx > 1 || mz > 1) {
+			return false;
+		}
+		if (mx == 0 && mz == 0) {
+			return true;
+		}
 		// Alternate between 1x1 and 2x2 pillars
-		boolean twoByTwo = Math.floorMod(Math.floorDiv(worldX, step) + Math.floorDiv(worldZ, step), 3) == 0;
-		return twoByTwo ? (mx <= 1 && mz <= 1) : (mx == 0 && mz == 0);
+		return Math.floorMod(Math.floorDiv(worldX, step) + Math.floorDiv(worldZ, step), 3) == 0;
 	}
 
 	private static int topHeight(int worldX, int worldZ, long worldSeed) {
@@ -55,9 +60,12 @@ public class FractalGridZone extends FarLandsZone {
 		if (!isPillar(worldX, worldZ, localDepth)) {
 			return;
 		}
+		int startY = Math.max(0, minY);
 		int top = Math.min(maxY, topHeight(worldX, worldZ, worldSeed));
-		for (int y = Math.max(0, minY); y <= top; y++) {
-			setSectionBlock(chunk, lx, y, lz, y == top ? GRASS : DIRT);
+		if (top < startY) {
+			return;
 		}
+		fillSolidRange(chunk, lx, lz, startY, top - 1, DIRT);
+		setSectionBlock(chunk, lx, top, lz, GRASS);
 	}
 }

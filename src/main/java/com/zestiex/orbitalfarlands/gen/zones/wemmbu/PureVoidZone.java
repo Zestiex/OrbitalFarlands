@@ -62,7 +62,7 @@ public class PureVoidZone extends FarLandsZone {
 		int maxX = chunk.getPos().getMaxBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
 		int maxZ = chunk.getPos().getMaxBlockZ();
-		if (minZ <= 0 && maxZ >= 0) {
+		if (minZ <= 0 && maxZ >= 0 && centerLookup.localDepth() <= 16) {
 			for (int wx = minX; wx <= maxX; wx++) {
 				ZoneRegistry.ZoneLookup lookup = ZoneRegistry.lookup(wx, 0);
 				if (lookup != null && lookup.zone() == this && lookup.localDepth() == 1) {

@@ -165,4 +165,102 @@ class FarLandsModTest {
 		assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), pureVoid.zone().getBlockState(12_566_422, 64, 0, 15601, 1, Integer.MAX_VALUE, 1L));
 		assertEquals(Blocks.AIR.defaultBlockState(), pureVoid.zone().getBlockState(12_566_450, 64, 0, 15650, 50, Integer.MAX_VALUE, 1L));
 	}
+
+	@Test
+	void columnNoiseAndBetaOverflowMatchPointEvaluation() {
+		int[] xs = {0, 1, -1, 17, -43, 12_551_000, -12_553_210};
+		int[] zs = {0, -17, 42, -999};
+		double[] yScales = {0.075, 0.042, 0.09, 0.11};
+		long[] seeds = {1L, 42L, 12345L};
+		double[] penalties = {0.0, 0.14, 0.28};
+
+		for (long seed : seeds) {
+			for (int x : xs) {
+				for (int z : zs) {
+					for (double yScale : yScales) {
+						double sx = x * 0.08;
+						double sz = z * 0.08;
+						FarLandsNoise.ColumnNoise3D asc = new FarLandsNoise.ColumnNoise3D(sx, sz, yScale, seed);
+						for (int y = -64; y <= 319; y++) {
+							double expected = FarLandsNoise.noise3D(sx, y * yScale, sz, seed);
+							assertEquals(Double.doubleToLongBits(expected), Double.doubleToLongBits(asc.sample(y)),
+									"Ascending ColumnNoise3D mismatch at y=" + y);
+						}
+						FarLandsNoise.ColumnNoise3D desc = new FarLandsNoise.ColumnNoise3D(sx, sz, yScale, seed);
+						for (int y = 319; y >= -64; y--) {
+							double expected = FarLandsNoise.noise3D(sx, y * yScale, sz, seed);
+							assertEquals(Double.doubleToLongBits(expected), Double.doubleToLongBits(desc.sample(y)),
+									"Descending ColumnNoise3D mismatch at y=" + y);
+						}
+					}
+
+					FarLandsNoise.BetaOverflowColumn beta = new FarLandsNoise.BetaOverflowColumn(x, z, seed);
+					int maxSolid = beta.maxPossibleSolidY();
+					for (int y = 319; y >= -64; y--) {
+						double expected = FarLandsNoise.betaOverflowDensity(x, y, z, seed);
+						double actual = beta.densityAt(y);
+						assertEquals(Double.doubleToLongBits(expected), Double.doubleToLongBits(actual),
+								"BetaOverflowColumn mismatch at (" + x + "," + y + "," + z + ")");
+						if (y > maxSolid) {
+							assertTrue(actual <= 0.0, "Expected non-solid above maxPossibleSolidY at y=" + y);
+						}
+						for (double penalty : penalties) {
+							if (y <= FarLandsNoise.BetaOverflowColumn.guaranteedSolidYMax(penalty)) {
+								assertTrue(actual - penalty > 0.0,
+										"Expected solid below guaranteedSolidYMax(" + penalty + ") at y=" + y);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	void uniformChunkLookupMatchesPerBlockLookup() {
+		FarLandsConfig cfg = new FarLandsConfig();
+		cfg.farLandsStartDistance = 1005;
+		cfg.zoneLengthMultiplier = 0.5;
+		ConfigManager.setForTesting(cfg);
+
+		assertNull(ZoneRegistry.lookupUniformChunk(new ChunkPos(0, 0), cfg));
+		assertNull(ZoneRegistry.lookupUniformChunk(new ChunkPos(1005 >> 4, 0), cfg)); // Overworld/FarLands boundary
+		assertNull(ZoneRegistry.lookupUniformChunk(new ChunkPos(-1005 >> 4, 0), cfg));
+		assertNull(ZoneRegistry.lookupUniformChunk(new ChunkPos(1605 >> 4, 0), cfg)); // Zone transition boundary
+		assertNull(ZoneRegistry.lookupUniformChunk(new ChunkPos(100, 100), cfg)); // Diagonal |x| == |z| straddle
+
+		ChunkPos[] uniformCandidates = {
+				new ChunkPos(80, 0),
+				new ChunkPos(120, 5),
+				new ChunkPos(-80, 0),
+				new ChunkPos(-120, -10),
+				new ChunkPos(0, 80),
+				new ChunkPos(10, 150),
+				new ChunkPos(0, -80),
+				new ChunkPos(-5, -200),
+				new ChunkPos(1200, 3)
+		};
+
+		for (ChunkPos cp : uniformCandidates) {
+			ZoneRegistry.UniformChunkZone uniform = ZoneRegistry.lookupUniformChunk(cp, cfg);
+			assertNotNull(uniform, "Expected uniform chunk for " + cp);
+			int baseX = cp.getMinBlockX();
+			int baseZ = cp.getMinBlockZ();
+			for (int lx = 0; lx < 16; lx++) {
+				for (int lz = 0; lz < 16; lz++) {
+					int wx = baseX + lx;
+					int wz = baseZ + lz;
+					ZoneRegistry.ZoneLookup perBlock = ZoneRegistry.lookup(wx, wz);
+					assertNotNull(perBlock);
+					assertEquals(uniform.axis(), perBlock.axis());
+					assertSame(uniform.zone(), perBlock.zone());
+					assertEquals(uniform.zoneLength(), perBlock.zoneLength());
+					long coord = (uniform.axis() == Axis.POS_X || uniform.axis() == Axis.NEG_X) ? wx : wz;
+					int expectedDepth = (int) Math.min(Integer.MAX_VALUE, Math.abs(coord) - uniform.startDistance());
+					assertEquals(expectedDepth, perBlock.depth());
+					assertEquals(Math.max(0, expectedDepth - uniform.startDepth()), perBlock.localDepth());
+				}
+			}
+		}
+	}
 }

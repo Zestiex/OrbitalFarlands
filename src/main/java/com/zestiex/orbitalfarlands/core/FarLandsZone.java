@@ -143,6 +143,37 @@ public abstract class FarLandsZone {
 	}
 
 	/**
+	 * Fills a contiguous vertical range {@code [fromY, toYInclusive]} in {@code chunk}
+	 * with a single {@link BlockState}, resolving each {@link LevelChunkSection} once per 16 blocks.
+	 */
+	protected static void fillSolidRange(
+			ChunkAccess chunk,
+			int lx,
+			int lz,
+			int fromY,
+			int toYInclusive,
+			BlockState state
+	) {
+		if (fromY > toYInclusive) {
+			return;
+		}
+		int sectionsCount = chunk.getSectionsCount();
+		int y = fromY;
+		while (y <= toYInclusive) {
+			int sectionEnd = Math.min(toYInclusive, y | 15);
+			int sectionIndex = chunk.getSectionIndex(y);
+			if (sectionIndex >= 0 && sectionIndex < sectionsCount) {
+				LevelChunkSection section = chunk.getSection(sectionIndex);
+				int endLy = sectionEnd & 15;
+				for (int ly = y & 15; ly <= endLy; ly++) {
+					section.setBlockState(lx, ly, lz, state, false);
+				}
+			}
+			y = sectionEnd + 1;
+		}
+	}
+
+	/**
 	 * Deterministic surface-following column filler for heightmap-based zones.
 	 */
 	protected static void fillHeightColumn(
@@ -159,20 +190,39 @@ public abstract class FarLandsZone {
 		if (clampedTop < minY) {
 			return;
 		}
-		for (int y = minY; y <= clampedTop; y++) {
-			BlockState state;
-			if (y == minY) {
-				state = BEDROCK;
-			} else if (y == clampedTop) {
-				state = topBlock;
-			} else if (y >= clampedTop - 3) {
-				state = subBlock;
-			} else if (y < 0) {
-				state = DEEPSLATE;
-			} else {
-				state = STONE;
+		int subStart = clampedTop - 3;
+		int sectionsCount = chunk.getSectionsCount();
+		int y = minY;
+		while (y <= clampedTop) {
+			int sectionEnd = Math.min(clampedTop, y | 15);
+			int sectionIndex = chunk.getSectionIndex(y);
+			if (sectionIndex >= 0 && sectionIndex < sectionsCount) {
+				LevelChunkSection section = chunk.getSection(sectionIndex);
+				int endLy = sectionEnd & 15;
+				if (y > minY && sectionEnd < subStart) {
+					BlockState fill = sectionEnd < 0 ? DEEPSLATE : STONE;
+					for (int ly = y & 15; ly <= endLy; ly++) {
+						section.setBlockState(lx, ly, lz, fill, false);
+					}
+				} else {
+					for (int cy = y; cy <= sectionEnd; cy++) {
+						BlockState state;
+						if (cy == minY) {
+							state = BEDROCK;
+						} else if (cy == clampedTop) {
+							state = topBlock;
+						} else if (cy >= subStart) {
+							state = subBlock;
+						} else if (cy < 0) {
+							state = DEEPSLATE;
+						} else {
+							state = STONE;
+						}
+						section.setBlockState(lx, cy & 15, lz, state, false);
+					}
+				}
 			}
-			setSectionBlock(chunk, lx, y, lz, state);
+			y = sectionEnd + 1;
 		}
 	}
 }

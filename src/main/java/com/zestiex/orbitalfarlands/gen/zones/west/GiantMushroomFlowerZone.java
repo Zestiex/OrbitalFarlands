@@ -67,12 +67,14 @@ public class GiantMushroomFlowerZone extends FarLandsZone {
 		int localDepth = centerLookup.localDepth();
 
 		float flowerChance = localDepth < 200 ? 0.65f : 0.25f;
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		for (int lx = 0; lx < 16; lx++) {
 			for (int lz = 0; lz < 16; lz++) {
 				if (random.nextFloat() < flowerChance) {
 					int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
 					if (y > 55 && y < 220) {
-						CustomFeaturePlacer.placeFlower(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), random);
+						cursor.set(baseX + lx, y + 1, baseZ + lz);
+						CustomFeaturePlacer.placeFlower(level, cursor, random);
 					}
 				}
 			}

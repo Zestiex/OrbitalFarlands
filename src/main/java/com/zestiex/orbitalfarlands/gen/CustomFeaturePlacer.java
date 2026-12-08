@@ -25,20 +25,75 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 public final class CustomFeaturePlacer {
 	private static final int SAFE_FLAGS = Block.UPDATE_KNOWN_SHAPE;
 
-	private static final Block[] SMALL_FLOWERS = {
-			Blocks.POPPY,
-			Blocks.DANDELION,
-			Blocks.ALLIUM,
-			Blocks.AZURE_BLUET,
-			Blocks.RED_TULIP,
-			Blocks.CORNFLOWER,
-			Blocks.LILY_OF_THE_VALLEY
+	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+	private static final BlockState OAK_LOG = Blocks.OAK_LOG.defaultBlockState();
+	private static final BlockState BIRCH_LOG = Blocks.BIRCH_LOG.defaultBlockState();
+	private static final BlockState CHERRY_LOG = Blocks.CHERRY_LOG.defaultBlockState();
+	private static final BlockState DARK_OAK_LOG = Blocks.DARK_OAK_LOG.defaultBlockState();
+	private static final BlockState OAK_LEAVES = persistentLeaves(Blocks.OAK_LEAVES);
+	private static final BlockState CHERRY_LEAVES = persistentLeaves(Blocks.CHERRY_LEAVES);
+	private static final BlockState DARK_OAK_LEAVES = persistentLeaves(Blocks.DARK_OAK_LEAVES);
+	private static final BlockState BLACK_WOOL = Blocks.WOOL.black().defaultBlockState();
+	private static final BlockState DIAMOND_BLOCK = Blocks.DIAMOND_BLOCK.defaultBlockState();
+	private static final BlockState DIAMOND_ORE = Blocks.DIAMOND_ORE.defaultBlockState();
+	private static final BlockState ANDESITE = Blocks.ANDESITE.defaultBlockState();
+	private static final BlockState POLISHED_ANDESITE = Blocks.POLISHED_ANDESITE.defaultBlockState();
+	private static final BlockState NETHER_WART_BLOCK = Blocks.NETHER_WART_BLOCK.defaultBlockState();
+	private static final BlockState WARPED_WART_BLOCK = Blocks.WARPED_WART_BLOCK.defaultBlockState();
+	private static final BlockState RED_CONCRETE = Blocks.CONCRETE.red().defaultBlockState();
+	private static final BlockState YELLOW_CONCRETE = Blocks.CONCRETE.yellow().defaultBlockState();
+	private static final BlockState WARPED_STEM = Blocks.WARPED_STEM.defaultBlockState();
+	private static final BlockState CRIMSON_STEM = Blocks.CRIMSON_STEM.defaultBlockState();
+	private static final BlockState MUSHROOM_STEM = Blocks.MUSHROOM_STEM.defaultBlockState();
+	private static final BlockState RED_MUSHROOM_BLOCK = Blocks.RED_MUSHROOM_BLOCK.defaultBlockState();
+	private static final BlockState BROWN_MUSHROOM_BLOCK = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState();
+	private static final BlockState GREEN_TERRACOTTA = Blocks.DYED_TERRACOTTA.green().defaultBlockState();
+	private static final BlockState MOSS_BLOCK = Blocks.MOSS_BLOCK.defaultBlockState();
+	private static final BlockState LIGHTNING_ROD = Blocks.LIGHTNING_ROD.weathering().unaffected().defaultBlockState();
+	private static final BlockState OAK_PLANKS = Blocks.OAK_PLANKS.defaultBlockState();
+	private static final BlockState OAK_FENCE = Blocks.OAK_FENCE.defaultBlockState();
+	private static final BlockState RAIL = Blocks.RAIL.defaultBlockState();
+	private static final BlockState DEEPSLATE_BRICKS = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+	private static final BlockState SCULK = Blocks.SCULK.defaultBlockState();
+	private static final BlockState REINFORCED_DEEPSLATE = Blocks.REINFORCED_DEEPSLATE.defaultBlockState();
+	private static final BlockState TUFF_BRICKS = Blocks.TUFF_BRICKS.defaultBlockState();
+	private static final BlockState COPPER_BLOCK = Blocks.COPPER_BLOCK.weathering().unaffected().defaultBlockState();
+	private static final BlockState OXIDIZED_COPPER_BLOCK = Blocks.COPPER_BLOCK.weathering().oxidized().defaultBlockState();
+	private static final BlockState TRIAL_SPAWNER = Blocks.TRIAL_SPAWNER.defaultBlockState();
+	private static final BlockState COBBLESTONE = Blocks.COBBLESTONE.defaultBlockState();
+	private static final BlockState MOSSY_COBBLESTONE = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+	private static final BlockState SPAWNER = Blocks.SPAWNER.defaultBlockState();
+
+	private static final BlockState[] SMALL_FLOWER_STATES = {
+			Blocks.POPPY.defaultBlockState(),
+			Blocks.DANDELION.defaultBlockState(),
+			Blocks.ALLIUM.defaultBlockState(),
+			Blocks.AZURE_BLUET.defaultBlockState(),
+			Blocks.RED_TULIP.defaultBlockState(),
+			Blocks.CORNFLOWER.defaultBlockState(),
+			Blocks.LILY_OF_THE_VALLEY.defaultBlockState()
 	};
 
-	private static final Block[] TALL_FLOWERS = {
-			Blocks.SUNFLOWER,
-			Blocks.ROSE_BUSH,
-			Blocks.PEONY
+	private static final BlockState[] TALL_FLOWER_LOWER = {
+			Blocks.SUNFLOWER.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER),
+			Blocks.ROSE_BUSH.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER),
+			Blocks.PEONY.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER)
+	};
+
+	private static final BlockState[] TALL_FLOWER_UPPER = {
+			Blocks.SUNFLOWER.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
+			Blocks.ROSE_BUSH.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
+			Blocks.PEONY.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
+	};
+
+	private static final BlockState[] PINK_PETALS_STATES = buildPinkPetalsStates();
+
+	private static final BlockState[] TWISTED_LEAF_STATES = {
+			persistentLeaves(Blocks.SPRUCE_LEAVES),
+			persistentLeaves(Blocks.ACACIA_LEAVES),
+			persistentLeaves(Blocks.AZALEA_LEAVES),
+			persistentLeaves(Blocks.JUNGLE_LEAVES),
+			CHERRY_LEAVES
 	};
 
 	private static final DyeColor[] RAINBOW_COLORS = {
@@ -51,6 +106,18 @@ public final class CustomFeaturePlacer {
 			DyeColor.PURPLE,
 			DyeColor.MAGENTA
 	};
+
+	private static BlockState[] buildPinkPetalsStates() {
+		BlockState base = Blocks.PINK_PETALS.defaultBlockState();
+		if (!base.hasProperty(BlockStateProperties.FLOWER_AMOUNT)) {
+			return new BlockState[]{base};
+		}
+		BlockState[] states = new BlockState[4];
+		for (int i = 0; i < 4; i++) {
+			states[i] = base.setValue(BlockStateProperties.FLOWER_AMOUNT, i + 1);
+		}
+		return states;
+	}
 
 	private CustomFeaturePlacer() {
 	}
@@ -86,36 +153,33 @@ public final class CustomFeaturePlacer {
 	}
 
 	public static void placeFlower(WorldGenLevel level, BlockPos pos, RandomSource random) {
-		if (!level.ensureCanWrite(pos)) {
+		int y = pos.getY();
+		int minY = level.getMinY();
+		int maxY = level.getMaxY();
+		if (y < minY || y > maxY || !level.ensureCanWrite(pos) || !level.getBlockState(pos).isAir()) {
 			return;
 		}
-		if (!level.getBlockState(pos).isAir()) {
-			return;
-		}
-		if (random.nextFloat() < 0.22f && pos.getY() + 1 <= level.getMaxY()) {
-			Block tall = TALL_FLOWERS[random.nextInt(TALL_FLOWERS.length)];
-			BlockPos above = pos.above();
+		if (random.nextFloat() < 0.22f && y + 1 <= maxY) {
+			int tallIdx = random.nextInt(TALL_FLOWER_LOWER.length);
+			BlockPos above = new BlockPos(pos.getX(), y + 1, pos.getZ());
 			if (level.ensureCanWrite(above) && level.getBlockState(above).isAir()) {
-				BlockState lower = tall.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
-				BlockState upper = tall.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
-				setBlockSafe(level, pos, lower);
-				setBlockSafe(level, above, upper);
+				level.setBlock(pos, TALL_FLOWER_LOWER[tallIdx], SAFE_FLAGS);
+				level.setBlock(above, TALL_FLOWER_UPPER[tallIdx], SAFE_FLAGS);
 				return;
 			}
 		}
-		Block small = SMALL_FLOWERS[random.nextInt(SMALL_FLOWERS.length)];
-		setBlockSafe(level, pos, small.defaultBlockState());
+		level.setBlock(pos, SMALL_FLOWER_STATES[random.nextInt(SMALL_FLOWER_STATES.length)], SAFE_FLAGS);
 	}
 
 	public static void placePinkPetals(WorldGenLevel level, BlockPos pos, RandomSource random) {
-		if (!level.ensureCanWrite(pos) || !level.getBlockState(pos).isAir()) {
+		int y = pos.getY();
+		if (y < level.getMinY() || y > level.getMaxY() || !level.ensureCanWrite(pos) || !level.getBlockState(pos).isAir()) {
 			return;
 		}
-		BlockState petals = Blocks.PINK_PETALS.defaultBlockState();
-		if (petals.hasProperty(BlockStateProperties.FLOWER_AMOUNT)) {
-			petals = petals.setValue(BlockStateProperties.FLOWER_AMOUNT, 1 + random.nextInt(4));
-		}
-		setBlockSafe(level, pos, petals);
+		BlockState petals = PINK_PETALS_STATES.length == 1
+				? PINK_PETALS_STATES[0]
+				: PINK_PETALS_STATES[random.nextInt(PINK_PETALS_STATES.length)];
+		level.setBlock(pos, petals, SAFE_FLAGS);
 	}
 
 	public static void placeStandardTree(
@@ -130,11 +194,16 @@ public final class CustomFeaturePlacer {
 				? leaves.setValue(BlockStateProperties.PERSISTENT, true)
 				: leaves;
 
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, base.above(dy), log);
+			setBlockSafe(level, cursor.set(bx, by + dy, bz), log);
 		}
 
-		int topY = base.getY() + height;
+		int topY = by + height;
 		for (int dy = -2; dy <= 1; dy++) {
 			int r = dy == 1 ? Math.max(1, canopyRadius - 1) : canopyRadius;
 			for (int dx = -r; dx <= r; dx++) {
@@ -145,43 +214,39 @@ public final class CustomFeaturePlacer {
 					if (dx == 0 && dz == 0 && dy < 0) {
 						continue;
 					}
-					setBlockIfAir(level, new BlockPos(base.getX() + dx, topY + dy, base.getZ() + dz), leafState);
+					setBlockIfAir(level, cursor.set(bx + dx, topY + dy, bz + dz), leafState);
 				}
 			}
 		}
 	}
 
 	public static void placeOakTree(WorldGenLevel level, BlockPos base, RandomSource random) {
-		placeStandardTree(
-				level,
-				base,
-				Blocks.OAK_LOG.defaultBlockState(),
-				persistentLeaves(Blocks.OAK_LEAVES),
-				4 + random.nextInt(3),
-				2
-		);
+		placeStandardTree(level, base, OAK_LOG, OAK_LEAVES, 4 + random.nextInt(3), 2);
 	}
 
 	public static void placeCherryTree(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 5 + random.nextInt(3);
-		BlockState log = Blocks.CHERRY_LOG.defaultBlockState();
-		BlockState leaves = persistentLeaves(Blocks.CHERRY_LEAVES);
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, base.above(dy), log);
+			setBlockSafe(level, cursor.set(bx, by + dy, bz), CHERRY_LOG);
 		}
 		int branchDirX = random.nextBoolean() ? 1 : -1;
 		int branchDirZ = random.nextBoolean() ? 1 : -1;
-		setBlockSafe(level, base.offset(branchDirX, height - 2, 0), log);
-		setBlockSafe(level, base.offset(0, height - 1, branchDirZ), log);
+		setBlockSafe(level, cursor.set(bx + branchDirX, by + height - 2, bz), CHERRY_LOG);
+		setBlockSafe(level, cursor.set(bx, by + height - 1, bz + branchDirZ), CHERRY_LOG);
 
-		BlockPos crownCenter = base.above(height);
+		int crownY = by + height;
 		for (int dy = -2; dy <= 1; dy++) {
 			int r = dy == 1 ? 2 : 3;
+			int maxDistSq = r * r + 1;
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
-					if (dx * dx + dz * dz <= r * r + 1) {
-						setBlockIfAir(level, crownCenter.offset(dx, dy, dz), leaves);
+					if (dx * dx + dz * dz <= maxDistSq) {
+						setBlockIfAir(level, cursor.set(bx + dx, crownY + dy, bz + dz), CHERRY_LEAVES);
 					}
 				}
 			}
@@ -190,25 +255,27 @@ public final class CustomFeaturePlacer {
 
 	public static void placeDarkOakTree(WorldGenLevel level, BlockPos base, RandomSource random, boolean darkWoolAccent) {
 		int height = 6 + random.nextInt(4);
-		BlockState log = Blocks.DARK_OAK_LOG.defaultBlockState();
-		BlockState leaves = persistentLeaves(Blocks.DARK_OAK_LEAVES);
-		BlockState wool = Blocks.WOOL.black().defaultBlockState();
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dx = 0; dx <= 1; dx++) {
 			for (int dz = 0; dz <= 1; dz++) {
 				for (int dy = 0; dy < height; dy++) {
-					setBlockSafe(level, base.offset(dx, dy, dz), log);
+					setBlockSafe(level, cursor.set(bx + dx, by + dy, bz + dz), DARK_OAK_LOG);
 				}
 			}
 		}
 
 		for (int dy = -1; dy <= 2; dy++) {
 			int r = dy == 2 ? 2 : 3;
+			int maxDistSq = (r + 1) * (r + 1);
 			for (int dx = -r; dx <= r + 1; dx++) {
 				for (int dz = -r; dz <= r + 1; dz++) {
-					if (dx * dx + dz * dz <= (r + 1) * (r + 1)) {
-						BlockState canopy = (darkWoolAccent && dy == 2 && random.nextFloat() < 0.35f) ? wool : leaves;
-						setBlockIfAir(level, base.offset(dx, height + dy, dz), canopy);
+					if (dx * dx + dz * dz <= maxDistSq) {
+						BlockState canopy = (darkWoolAccent && dy == 2 && random.nextFloat() < 0.35f) ? BLACK_WOOL : DARK_OAK_LEAVES;
+						setBlockIfAir(level, cursor.set(bx + dx, by + height + dy, bz + dz), canopy);
 					}
 				}
 			}
@@ -217,33 +284,28 @@ public final class CustomFeaturePlacer {
 
 	public static void placeTwistedWeirdTree(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 8 + random.nextInt(6);
-		BlockState trunk = random.nextBoolean() ? Blocks.OAK_LOG.defaultBlockState() : Blocks.BIRCH_LOG.defaultBlockState();
-		Block[] leafChoices = {
-				Blocks.SPRUCE_LEAVES,
-				Blocks.ACACIA_LEAVES,
-				Blocks.AZALEA_LEAVES,
-				Blocks.JUNGLE_LEAVES,
-				Blocks.CHERRY_LEAVES
-		};
-		BlockState leaves = persistentLeaves(leafChoices[random.nextInt(leafChoices.length)]);
+		BlockState trunk = random.nextBoolean() ? OAK_LOG : BIRCH_LOG;
+		BlockState leaves = TWISTED_LEAF_STATES[random.nextInt(TWISTED_LEAF_STATES.length)];
 
 		int cx = base.getX();
+		int by = base.getY();
 		int cz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, new BlockPos(cx, base.getY() + dy, cz), trunk);
+			setBlockSafe(level, cursor.set(cx, by + dy, cz), trunk);
 			if (dy > 2 && dy % 3 == 0) {
 				cx += random.nextInt(3) - 1;
 				cz += random.nextInt(3) - 1;
 			}
 		}
 
-		int topY = base.getY() + height;
+		int topY = by + height;
 		for (int dy = -2; dy <= 1; dy++) {
 			int r = dy == 1 ? 1 : 2;
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
 					if (Math.abs(dx) + Math.abs(dz) <= r + 1) {
-						setBlockIfAir(level, new BlockPos(cx + dx, topY + dy, cz + dz), leaves);
+						setBlockIfAir(level, cursor.set(cx + dx, topY + dy, cz + dz), leaves);
 					}
 				}
 			}
@@ -252,14 +314,16 @@ public final class CustomFeaturePlacer {
 
 	public static void placeDiamondTree(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 6 + random.nextInt(3);
-		BlockState trunk = random.nextBoolean() ? Blocks.OAK_LOG.defaultBlockState() : Blocks.BIRCH_LOG.defaultBlockState();
-		BlockState diamondBlock = Blocks.DIAMOND_BLOCK.defaultBlockState();
-		BlockState diamondOre = Blocks.DIAMOND_ORE.defaultBlockState();
+		BlockState trunk = random.nextBoolean() ? OAK_LOG : BIRCH_LOG;
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, base.above(dy), trunk);
+			setBlockSafe(level, cursor.set(bx, by + dy, bz), trunk);
 		}
-		int topY = base.getY() + height;
+		int topY = by + height;
 		for (int dy = -2; dy <= 1; dy++) {
 			int r = dy == 1 ? 1 : 2;
 			for (int dx = -r; dx <= r; dx++) {
@@ -267,8 +331,8 @@ public final class CustomFeaturePlacer {
 					if (Math.abs(dx) == r && Math.abs(dz) == r && dy >= 0) {
 						continue;
 					}
-					BlockState canopy = random.nextFloat() < 0.35f ? diamondBlock : diamondOre;
-					setBlockIfAir(level, new BlockPos(base.getX() + dx, topY + dy, base.getZ() + dz), canopy);
+					BlockState canopy = random.nextFloat() < 0.35f ? DIAMOND_BLOCK : DIAMOND_ORE;
+					setBlockIfAir(level, cursor.set(bx + dx, topY + dy, bz + dz), canopy);
 				}
 			}
 		}
@@ -276,12 +340,8 @@ public final class CustomFeaturePlacer {
 
 	public static void placeAndesiteRedTree(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 5 + random.nextInt(4);
-		BlockState trunk = random.nextBoolean()
-				? Blocks.ANDESITE.defaultBlockState()
-				: Blocks.POLISHED_ANDESITE.defaultBlockState();
-		BlockState canopy = random.nextBoolean()
-				? Blocks.NETHER_WART_BLOCK.defaultBlockState()
-				: Blocks.CONCRETE.red().defaultBlockState();
+		BlockState trunk = random.nextBoolean() ? ANDESITE : POLISHED_ANDESITE;
+		BlockState canopy = random.nextBoolean() ? NETHER_WART_BLOCK : RED_CONCRETE;
 		placeStandardTree(level, base, trunk, canopy, height, 2);
 	}
 
@@ -295,24 +355,30 @@ public final class CustomFeaturePlacer {
 			case 1 -> Blocks.CONCRETE.pick(canopyColor).defaultBlockState();
 			default -> Blocks.STAINED_GLASS.pick(canopyColor).defaultBlockState();
 		};
-		DyeColor accentColor = RAINBOW_COLORS[(random.nextInt(RAINBOW_COLORS.length))];
+		DyeColor accentColor = RAINBOW_COLORS[random.nextInt(RAINBOW_COLORS.length)];
 		BlockState accentLeaf = Blocks.STAINED_GLASS.pick(accentColor).defaultBlockState();
 
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, base.above(dy), trunk);
+			setBlockSafe(level, cursor.set(bx, by + dy, bz), trunk);
 			if (dy >= 4 && dy % 2 == 0) {
 				Direction dir = Direction.Plane.HORIZONTAL.getRandomDirection(random);
-				setBlockSafe(level, base.above(dy).relative(dir), trunk);
+				setBlockSafe(level, cursor.set(bx + dir.getStepX(), by + dy, bz + dir.getStepZ()), trunk);
 			}
 		}
-		BlockPos top = base.above(height);
+		int topY = by + height;
 		for (int dy = -2; dy <= 2; dy++) {
 			int r = Math.abs(dy) == 2 ? 1 : 3;
+			int maxDistSq = r * r + 1;
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
-					if (dx * dx + dz * dz <= r * r + 1) {
+					if (dx * dx + dz * dz <= maxDistSq) {
 						BlockState state = random.nextFloat() < 0.25f ? accentLeaf : primaryLeaf;
-						setBlockIfAir(level, top.offset(dx, dy, dz), state);
+						setBlockIfAir(level, cursor.set(bx + dx, topY + dy, bz + dz), state);
 					}
 				}
 			}
@@ -321,36 +387,45 @@ public final class CustomFeaturePlacer {
 
 	public static void placeNetherWoodTree(WorldGenLevel level, BlockPos base, RandomSource random) {
 		boolean warped = random.nextFloat() < 0.65f;
-		BlockState stem = (warped ? Blocks.WARPED_STEM : Blocks.CRIMSON_STEM).defaultBlockState();
-		BlockState wart = (warped ? Blocks.WARPED_WART_BLOCK : Blocks.NETHER_WART_BLOCK).defaultBlockState();
+		BlockState stem = warped ? WARPED_STEM : CRIMSON_STEM;
+		BlockState wart = warped ? WARPED_WART_BLOCK : NETHER_WART_BLOCK;
 		placeStandardTree(level, base, stem, wart, 5 + random.nextInt(4), 2);
 	}
 
 	public static void placeGiantMushroom(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 15 + random.nextInt(21); // 15..35 blocks tall
 		boolean red = random.nextBoolean();
-		BlockState stem = Blocks.MUSHROOM_STEM.defaultBlockState();
-		BlockState cap = (red ? Blocks.RED_MUSHROOM_BLOCK : Blocks.BROWN_MUSHROOM_BLOCK).defaultBlockState();
+		BlockState cap = red ? RED_MUSHROOM_BLOCK : BROWN_MUSHROOM_BLOCK;
+
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dy = 0; dy < height; dy++) {
 			for (int dx = 0; dx <= 1; dx++) {
 				for (int dz = 0; dz <= 1; dz++) {
-					setBlockSafe(level, base.offset(dx, dy, dz), stem);
+					setBlockSafe(level, cursor.set(bx + dx, by + dy, bz + dz), MUSHROOM_STEM);
 				}
 			}
 		}
 
 		int capRadius = 4 + random.nextInt(3);
-		BlockPos center = base.above(height);
+		int centerY = by + height;
 		if (red) {
 			for (int dy = -3; dy <= 2; dy++) {
 				int r = dy >= 1 ? capRadius - 1 : capRadius;
+				double maxDistSq = (r + 0.3) * (r + 0.3);
+				double minDistSq = (r - 1.2) * (r - 1.2);
 				for (int dx = -r; dx <= r + 1; dx++) {
+					double ox = dx - 0.5;
+					double oxSq = ox * ox;
 					for (int dz = -r; dz <= r + 1; dz++) {
-						double dist = Math.hypot(dx - 0.5, dz - 0.5);
-						boolean shell = dy >= 1 ? dist <= r + 0.3 : (dist >= r - 1.2 && dist <= r + 0.3);
+						double oz = dz - 0.5;
+						double distSq = oxSq + oz * oz;
+						boolean shell = dy >= 1 ? distSq <= maxDistSq : (distSq >= minDistSq && distSq <= maxDistSq);
 						if (shell) {
-							setBlockSafe(level, center.offset(dx, dy, dz), cap);
+							setBlockSafe(level, cursor.set(bx + dx, centerY + dy, bz + dz), cap);
 						}
 					}
 				}
@@ -358,11 +433,14 @@ public final class CustomFeaturePlacer {
 		} else {
 			for (int dy = 0; dy <= 1; dy++) {
 				int r = dy == 1 ? capRadius - 1 : capRadius;
+				double maxDistSq = (r + 0.3) * (r + 0.3);
 				for (int dx = -r; dx <= r + 1; dx++) {
+					double ox = dx - 0.5;
+					double oxSq = ox * ox;
 					for (int dz = -r; dz <= r + 1; dz++) {
-						double dist = Math.hypot(dx - 0.5, dz - 0.5);
-						if (dist <= r + 0.3) {
-							setBlockSafe(level, center.offset(dx, dy, dz), cap);
+						double oz = dz - 0.5;
+						if (oxSq + oz * oz <= maxDistSq) {
+							setBlockSafe(level, cursor.set(bx + dx, centerY + dy, bz + dz), cap);
 						}
 					}
 				}
@@ -372,20 +450,22 @@ public final class CustomFeaturePlacer {
 
 	public static void placeGiantFlower(WorldGenLevel level, BlockPos base, RandomSource random) {
 		int height = 7 + random.nextInt(8);
-		BlockState stem = random.nextBoolean()
-				? Blocks.DYED_TERRACOTTA.green().defaultBlockState()
-				: Blocks.MOSS_BLOCK.defaultBlockState();
+		BlockState stem = random.nextBoolean() ? GREEN_TERRACOTTA : MOSS_BLOCK;
 		DyeColor petalColor = RAINBOW_COLORS[random.nextInt(RAINBOW_COLORS.length)];
 		BlockState petal = random.nextBoolean()
 				? Blocks.WOOL.pick(petalColor).defaultBlockState()
 				: Blocks.CONCRETE.pick(petalColor).defaultBlockState();
-		BlockState core = Blocks.CONCRETE.yellow().defaultBlockState();
+
+		int bx = base.getX();
+		int by = base.getY();
+		int bz = base.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dy = 0; dy < height; dy++) {
-			setBlockSafe(level, base.above(dy), stem);
+			setBlockSafe(level, cursor.set(bx, by + dy, bz), stem);
 		}
-		BlockPos head = base.above(height);
-		setBlockSafe(level, head, core);
+		int headY = by + height;
+		setBlockSafe(level, cursor.set(bx, headY, bz), YELLOW_CONCRETE);
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
 				if (dx == 0 && dz == 0) {
@@ -393,105 +473,114 @@ public final class CustomFeaturePlacer {
 				}
 				if (Math.abs(dx) + Math.abs(dz) <= 3) {
 					int petalY = (Math.abs(dx) == 2 || Math.abs(dz) == 2) ? 1 : 0;
-					setBlockSafe(level, head.offset(dx, petalY, dz), petal);
+					setBlockSafe(level, cursor.set(bx + dx, headY + petalY, bz + dz), petal);
 				}
 			}
 		}
 		if (random.nextFloat() < 0.45f) {
-			setBlockSafe(level, head.above(), Blocks.LIGHTNING_ROD.weathering().unaffected().defaultBlockState());
+			setBlockSafe(level, cursor.set(bx, headY + 1, bz), LIGHTNING_ROD);
 		}
 	}
 
 	public static void placeFloatingMineshaft(WorldGenLevel level, BlockPos origin, boolean alongX) {
-		BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
-		BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
-		BlockState rail = Blocks.RAIL.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int i = 0; i < 12; i++) {
-			BlockPos seg = alongX ? origin.east(i) : origin.south(i);
+			int sx = alongX ? ox + i : ox;
+			int sz = alongX ? oz : oz + i;
 			for (int w = -1; w <= 1; w++) {
-				BlockPos floor = alongX ? seg.south(w) : seg.east(w);
-				setBlockSafe(level, floor, planks);
+				int fx = alongX ? sx : sx + w;
+				int fz = alongX ? sz + w : sz;
+				setBlockSafe(level, cursor.set(fx, oy, fz), OAK_PLANKS);
 			}
-			setBlockSafe(level, seg.above(), rail);
+			setBlockSafe(level, cursor.set(sx, oy + 1, sz), RAIL);
 			if (i % 4 == 0) {
-				BlockPos left = alongX ? seg.north() : seg.west();
-				BlockPos right = alongX ? seg.south() : seg.east();
+				int lx = alongX ? sx : sx - 1;
+				int lz = alongX ? sz - 1 : sz;
+				int rx = alongX ? sx : sx + 1;
+				int rz = alongX ? sz + 1 : sz;
 				for (int h = 1; h <= 3; h++) {
-					setBlockSafe(level, left.above(h), fence);
-					setBlockSafe(level, right.above(h), fence);
+					setBlockSafe(level, cursor.set(lx, oy + h, lz), OAK_FENCE);
+					setBlockSafe(level, cursor.set(rx, oy + h, rz), OAK_FENCE);
 				}
 				for (int w = -1; w <= 1; w++) {
-					BlockPos beam = (alongX ? seg.south(w) : seg.east(w)).above(3);
-					setBlockSafe(level, beam, planks);
+					int bx = alongX ? sx : sx + w;
+					int bz = alongX ? sz + w : sz;
+					setBlockSafe(level, cursor.set(bx, oy + 3, bz), OAK_PLANKS);
 				}
 			}
 		}
 	}
 
 	public static void placeAncientCityRuins(WorldGenLevel level, BlockPos origin) {
-		BlockState bricks = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
-		BlockState sculk = Blocks.SCULK.defaultBlockState();
-		BlockState reinforced = Blocks.REINFORCED_DEEPSLATE.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dx = 0; dx < 9; dx++) {
 			for (int dz = 0; dz < 9; dz++) {
-				BlockState floor = (dx + dz) % 3 == 0 ? sculk : bricks;
-				setBlockSafe(level, origin.offset(dx, 0, dz), floor);
+				BlockState floor = (dx + dz) % 3 == 0 ? SCULK : DEEPSLATE_BRICKS;
+				setBlockSafe(level, cursor.set(ox + dx, oy, oz + dz), floor);
 			}
 		}
 		// Mini Ancient City portal arch floating over void
 		for (int dy = 1; dy <= 5; dy++) {
-			setBlockSafe(level, origin.offset(2, dy, 4), reinforced);
-			setBlockSafe(level, origin.offset(6, dy, 4), reinforced);
+			setBlockSafe(level, cursor.set(ox + 2, oy + dy, oz + 4), REINFORCED_DEEPSLATE);
+			setBlockSafe(level, cursor.set(ox + 6, oy + dy, oz + 4), REINFORCED_DEEPSLATE);
 		}
 		for (int dx = 2; dx <= 6; dx++) {
-			setBlockSafe(level, origin.offset(dx, 5, 4), reinforced);
+			setBlockSafe(level, cursor.set(ox + dx, oy + 5, oz + 4), REINFORCED_DEEPSLATE);
 		}
 	}
 
 	public static void placeTrialChamberRoom(WorldGenLevel level, BlockPos origin) {
-		BlockState tuff = Blocks.TUFF_BRICKS.defaultBlockState();
-		BlockState copper = Blocks.COPPER_BLOCK.weathering().unaffected().defaultBlockState();
-		BlockState oxidized = Blocks.COPPER_BLOCK.weathering().oxidized().defaultBlockState();
-		BlockState spawner = Blocks.TRIAL_SPAWNER.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dx = 0; dx < 7; dx++) {
 			for (int dz = 0; dz < 7; dz++) {
-				BlockState floor = (dx == 0 || dx == 6 || dz == 0 || dz == 6) ? copper : tuff;
-				setBlockSafe(level, origin.offset(dx, 0, dz), floor);
-				setBlockSafe(level, origin.offset(dx, 5, dz), oxidized);
+				BlockState floor = (dx == 0 || dx == 6 || dz == 0 || dz == 6) ? COPPER_BLOCK : TUFF_BRICKS;
+				setBlockSafe(level, cursor.set(ox + dx, oy, oz + dz), floor);
+				setBlockSafe(level, cursor.set(ox + dx, oy + 5, oz + dz), OXIDIZED_COPPER_BLOCK);
 			}
 		}
 		for (int dy = 1; dy <= 4; dy++) {
-			setBlockSafe(level, origin.offset(0, dy, 0), copper);
-			setBlockSafe(level, origin.offset(6, dy, 0), copper);
-			setBlockSafe(level, origin.offset(0, dy, 6), copper);
-			setBlockSafe(level, origin.offset(6, dy, 6), copper);
+			setBlockSafe(level, cursor.set(ox, oy + dy, oz), COPPER_BLOCK);
+			setBlockSafe(level, cursor.set(ox + 6, oy + dy, oz), COPPER_BLOCK);
+			setBlockSafe(level, cursor.set(ox, oy + dy, oz + 6), COPPER_BLOCK);
+			setBlockSafe(level, cursor.set(ox + 6, oy + dy, oz + 6), COPPER_BLOCK);
 		}
-		setBlockSafe(level, origin.offset(3, 1, 3), spawner);
+		setBlockSafe(level, origin.offset(3, 1, 3), TRIAL_SPAWNER);
 	}
 
 	public static void placeDungeonRoom(WorldGenLevel level, BlockPos origin, RandomSource random) {
-		BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
-		BlockState mossy = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dx = 0; dx < 7; dx++) {
 			for (int dz = 0; dz < 7; dz++) {
 				for (int dy = 0; dy <= 4; dy++) {
 					boolean wall = dx == 0 || dx == 6 || dz == 0 || dz == 6 || dy == 0 || dy == 4;
-					BlockPos pos = origin.offset(dx, dy, dz);
+					cursor.set(ox + dx, oy + dy, oz + dz);
 					if (wall) {
-						setBlockSafe(level, pos, random.nextFloat() < 0.4f ? mossy : cobble);
+						setBlockSafe(level, cursor, random.nextFloat() < 0.4f ? MOSSY_COBBLESTONE : COBBLESTONE);
 					} else {
-						setBlockSafe(level, pos, Blocks.AIR.defaultBlockState());
+						setBlockSafe(level, cursor, AIR);
 					}
 				}
 			}
 		}
 
 		BlockPos spawnerPos = origin.offset(3, 1, 3);
-		setBlockSafe(level, spawnerPos, Blocks.SPAWNER.defaultBlockState());
+		setBlockSafe(level, spawnerPos, SPAWNER);
 		if (level.ensureCanWrite(spawnerPos)) {
 			BlockEntity be = level.getBlockEntity(spawnerPos);
 			if (be instanceof SpawnerBlockEntity spawnerBe) {
@@ -502,40 +591,47 @@ public final class CustomFeaturePlacer {
 	}
 
 	public static void placeCanyonBridge(WorldGenLevel level, BlockPos origin, boolean alongX) {
-		BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
-		BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
-		BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int i = 0; i < 14; i++) {
-			BlockPos seg = alongX ? origin.east(i) : origin.south(i);
+			int sx = alongX ? ox + i : ox;
+			int sz = alongX ? oz : oz + i;
+			BlockState deckState = (i == 0 || i == 13) ? COBBLESTONE : OAK_PLANKS;
 			for (int w = -1; w <= 1; w++) {
-				BlockPos deck = alongX ? seg.south(w) : seg.east(w);
-				setBlockSafe(level, deck, (i == 0 || i == 13) ? cobble : planks);
+				int dx = alongX ? sx : sx + w;
+				int dz = alongX ? sz + w : sz;
+				setBlockSafe(level, cursor.set(dx, oy, dz), deckState);
 			}
-			BlockPos railL = (alongX ? seg.north() : seg.west()).above();
-			BlockPos railR = (alongX ? seg.south() : seg.east()).above();
-			setBlockSafe(level, railL, fence);
-			setBlockSafe(level, railR, fence);
+			int lx = alongX ? sx : sx - 1;
+			int lz = alongX ? sz - 1 : sz;
+			int rx = alongX ? sx : sx + 1;
+			int rz = alongX ? sz + 1 : sz;
+			setBlockSafe(level, cursor.set(lx, oy + 1, lz), OAK_FENCE);
+			setBlockSafe(level, cursor.set(rx, oy + 1, rz), OAK_FENCE);
 		}
 	}
 
 	public static void placeGlitchedVillageHouse(WorldGenLevel level, BlockPos origin, RandomSource random) {
-		BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
-		BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
-		BlockState log = Blocks.OAK_LOG.defaultBlockState();
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
 		for (int dx = 0; dx < 5; dx++) {
 			for (int dz = 0; dz < 5; dz++) {
-				setBlockSafe(level, origin.offset(dx, 0, dz), cobble);
+				setBlockSafe(level, cursor.set(ox + dx, oy, oz + dz), COBBLESTONE);
+				boolean edge = dx == 0 || dx == 4 || dz == 0 || dz == 4;
+				boolean corner = (dx == 0 || dx == 4) && (dz == 0 || dz == 4);
 				for (int dy = 1; dy <= 3; dy++) {
-					boolean edge = dx == 0 || dx == 4 || dz == 0 || dz == 4;
 					if (edge && random.nextFloat() < 0.72f) {
-						boolean corner = (dx == 0 || dx == 4) && (dz == 0 || dz == 4);
-						setBlockSafe(level, origin.offset(dx, dy, dz), corner ? log : planks);
+						setBlockSafe(level, cursor.set(ox + dx, oy + dy, oz + dz), corner ? OAK_LOG : OAK_PLANKS);
 					}
 				}
 				if (random.nextFloat() < 0.65f) {
-					setBlockSafe(level, origin.offset(dx, 4, dz), planks);
+					setBlockSafe(level, cursor.set(ox + dx, oy + 4, oz + dz), OAK_PLANKS);
 				}
 			}
 		}

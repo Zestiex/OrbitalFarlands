@@ -9,6 +9,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -32,13 +33,17 @@ public class FloweryPlainsZone extends FarLandsZone {
 		return (int) Math.round(base);
 	}
 
-	private static boolean inShortcutCave(int worldX, int y, int localDepth, int zoneLength) {
+	private static boolean inShortcutCaveColumn(int worldX, int localDepth, int zoneLength) {
 		int ridgeStart = Math.max(100, zoneLength - 200);
 		if (localDepth < ridgeStart) {
 			return false;
 		}
 		int centerOffset = (int) Math.round(Math.sin(localDepth * 0.04) * 5.0);
-		return Math.abs(worldX - centerOffset) <= 4 && y >= 66 && y <= 74;
+		return Math.abs(worldX - centerOffset) <= 4;
+	}
+
+	private static boolean inShortcutCave(int worldX, int y, int localDepth, int zoneLength) {
+		return y >= 66 && y <= 74 && inShortcutCaveColumn(worldX, localDepth, zoneLength);
 	}
 
 	@Override
@@ -77,24 +82,38 @@ public class FloweryPlainsZone extends FarLandsZone {
 			long worldSeed
 	) {
 		int top = Math.min(maxY, surfaceHeight(worldX, worldZ, localDepth, zoneLength, worldSeed));
+		if (top < minY) {
+			return;
+		}
 		boolean rocky = top >= 105;
-		for (int y = minY; y <= top; y++) {
-			if (y == minY) {
-				setSectionBlock(chunk, lx, y, lz, BEDROCK);
-				continue;
+		if (!inShortcutCaveColumn(worldX, localDepth, zoneLength)) {
+			fillHeightColumn(chunk, lx, lz, minY, maxY, top, rocky ? STONE : GRASS, rocky ? STONE : DIRT);
+			return;
+		}
+		int sectionsCount = chunk.getSectionsCount();
+		int y = minY;
+		while (y <= top) {
+			int sectionEnd = Math.min(top, y | 15);
+			int secIdx = chunk.getSectionIndex(y);
+			if (secIdx >= 0 && secIdx < sectionsCount) {
+				LevelChunkSection section = chunk.getSection(secIdx);
+				for (int cy = y; cy <= sectionEnd; cy++) {
+					if (cy == minY) {
+						section.setBlockState(lx, cy & 15, lz, BEDROCK, false);
+					} else if (cy < 66 || cy > 74) {
+						BlockState state;
+						if (cy == top) {
+							state = rocky ? STONE : GRASS;
+						} else if (cy >= top - 3 && !rocky) {
+							state = DIRT;
+						} else {
+							state = cy < 0 ? DEEPSLATE : STONE;
+						}
+						section.setBlockState(lx, cy & 15, lz, state, false);
+					}
+				}
 			}
-			if (inShortcutCave(worldX, y, localDepth, zoneLength)) {
-				continue;
-			}
-			BlockState state;
-			if (y == top) {
-				state = rocky ? STONE : GRASS;
-			} else if (y >= top - 3 && !rocky) {
-				state = DIRT;
-			} else {
-				state = y < 0 ? DEEPSLATE : STONE;
-			}
-			setSectionBlock(chunk, lx, y, lz, state);
+			y = sectionEnd + 1;
 		}
 	}
 
@@ -106,12 +125,14 @@ public class FloweryPlainsZone extends FarLandsZone {
 		if (centerLookup.localDepth() >= ridgeStart) {
 			return;
 		}
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		for (int lx = 0; lx < 16; lx++) {
 			for (int lz = 0; lz < 16; lz++) {
 				if (random.nextFloat() < 0.87f) {
 					int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
 					if (y >= 60 && y <= 95) {
-						CustomFeaturePlacer.placeFlower(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), random);
+						cursor.set(baseX + lx, y + 1, baseZ + lz);
+						CustomFeaturePlacer.placeFlower(level, cursor, random);
 					}
 				}
 			}

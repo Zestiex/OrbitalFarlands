@@ -5,6 +5,7 @@ import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * +X #8 (8400-9600): Extreme amplified towering mountains reaching Y=260..310.
@@ -56,18 +57,40 @@ public class GiantMountainsZone extends FarLandsZone {
 			long worldSeed
 	) {
 		int top = Math.min(Math.min(maxY, 314), mountainHeight(worldX, worldZ, worldSeed));
-		for (int y = minY; y <= top; y++) {
-			BlockState state;
-			if (y == minY) {
-				state = BEDROCK;
-			} else if (y >= 245 && y >= top - 4) {
-				state = SNOW_BLOCK;
-			} else if (y >= 190 && y < 245 && FarLandsNoise.noise3D(worldX * 0.07, y * 0.09, worldZ * 0.07, worldSeed ^ 0x811L) > 0.25) {
-				state = CALCITE;
-			} else {
-				state = y < 0 ? DEEPSLATE : STONE;
+		if (top < minY) {
+			return;
+		}
+		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, top), DEEPSLATE);
+		fillSolidRange(chunk, lx, lz, Math.max(0, minY + 1), Math.min(189, top), STONE);
+
+		if (top >= 190) {
+			int calciteStart = Math.max(190, minY + 1);
+			int calciteEnd = Math.min(244, top);
+			if (calciteStart <= calciteEnd) {
+				FarLandsNoise.ColumnNoise3D calciteNoise = new FarLandsNoise.ColumnNoise3D(
+						worldX * 0.07, worldZ * 0.07, 0.09, worldSeed ^ 0x811L
+				);
+				int sectionsCount = chunk.getSectionsCount();
+				int y = calciteStart;
+				while (y <= calciteEnd) {
+					int sectionEnd = Math.min(calciteEnd, y | 15);
+					int secIdx = chunk.getSectionIndex(y);
+					if (secIdx >= 0 && secIdx < sectionsCount) {
+						LevelChunkSection section = chunk.getSection(secIdx);
+						for (int cy = y; cy <= sectionEnd; cy++) {
+							section.setBlockState(lx, cy & 15, lz, calciteNoise.sample(cy) > 0.25 ? CALCITE : STONE, false);
+						}
+					}
+					y = sectionEnd + 1;
+				}
 			}
-			setSectionBlock(chunk, lx, y, lz, state);
+		}
+
+		if (top >= 245) {
+			int snowStart = Math.max(245, top - 4);
+			fillSolidRange(chunk, lx, lz, Math.max(245, minY + 1), snowStart - 1, STONE);
+			fillSolidRange(chunk, lx, lz, Math.max(snowStart, minY + 1), top, SNOW_BLOCK);
 		}
 	}
 }

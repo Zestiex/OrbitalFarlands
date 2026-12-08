@@ -64,12 +64,14 @@ public class CherryBlossomZone extends FarLandsZone {
 		int baseX = chunk.getPos().getMinBlockX();
 		int baseZ = chunk.getPos().getMinBlockZ();
 
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		for (int lx = 0; lx < 16; lx++) {
 			for (int lz = 0; lz < 16; lz++) {
 				if (random.nextFloat() < 0.28f) {
 					int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
 					if (y > 58 && y < 220) {
-						CustomFeaturePlacer.placePinkPetals(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), random);
+						cursor.set(baseX + lx, y + 1, baseZ + lz);
+						CustomFeaturePlacer.placePinkPetals(level, cursor, random);
 					}
 				}
 			}

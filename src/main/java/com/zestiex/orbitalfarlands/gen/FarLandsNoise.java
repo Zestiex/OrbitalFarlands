@@ -40,6 +40,15 @@ public final class FarLandsNoise {
 		return hash01(seed, x, y, z) * 2.0 - 1.0;
 	}
 
+	private static double finishHashSigned(long h) {
+		h ^= h >>> 30;
+		h *= 0xBF58476D1CE4E5B9L;
+		h ^= h >>> 27;
+		h *= 0x94D049BB133111EBL;
+		h ^= h >>> 31;
+		return (h >>> 11) * 0x1.0p-52 - 1.0;
+	}
+
 	private static double fade(double t) {
 		return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 	}
@@ -57,10 +66,17 @@ public final class FarLandsNoise {
 		double fx = fade(x - x0);
 		double fz = fade(z - z0);
 
-		double n00 = hashSigned(seed, x0, 0, z0);
-		double n10 = hashSigned(seed, x0 + 1, 0, z0);
-		double n01 = hashSigned(seed, x0, 0, z0 + 1);
-		double n11 = hashSigned(seed, x0 + 1, 0, z0 + 1);
+		long seedMul = seed * 0x9E3779B97F4A7C15L;
+		// y == 0: rotateLeft(rotateLeft(v, 27), 31) == rotateRight(v, 6)
+		long bx0 = Long.rotateRight(seedMul ^ ((long) x0 * 0xBF58476D1CE4E5B9L), 6);
+		long bx1 = Long.rotateRight(seedMul ^ ((long) (x0 + 1) * 0xBF58476D1CE4E5B9L), 6);
+		long z0Mul = (long) z0 * 0xD6E8FEB86659FD93L;
+		long z1Mul = (long) (z0 + 1) * 0xD6E8FEB86659FD93L;
+
+		double n00 = finishHashSigned(bx0 ^ z0Mul);
+		double n10 = finishHashSigned(bx1 ^ z0Mul);
+		double n01 = finishHashSigned(bx0 ^ z1Mul);
+		double n11 = finishHashSigned(bx1 ^ z1Mul);
 
 		double nx0 = lerp(n00, n10, fx);
 		double nx1 = lerp(n01, n11, fx);
@@ -192,6 +208,138 @@ public final class FarLandsNoise {
 	 * Concentric ring wave helper for Wavy Ringed plains.
 	 */
 	public static double concentricRing(int x, int z, int cx, int cz) {
-		return Math.sin(Math.hypot(x - cx, z - cz) * 0.15);
+		double dx = x - cx;
+		double dz = z - cz;
+		return Math.sin(Math.sqrt(dx * dx + dz * dz) * 0.15);
+	}
+
+	/**
+	 * Vertical-column 3D value noise sampler at fixed {@code (x, z)}.
+	 * Slides cached horizontal slices across consecutive {@code y} steps for bit-identical
+	 * results to {@link #noise3D(double, double, double, long)} with far fewer hashes.
+	 */
+	public static final class ColumnNoise3D {
+		private final double fx;
+		private final double fz;
+		private final double yScale;
+		private final long baseX0;
+		private final long baseX1;
+		private final long z0Mul;
+		private final long z1Mul;
+
+		private int cachedY0 = Integer.MIN_VALUE + 2;
+		private double nx00;
+		private double nx01;
+		private double nx10;
+		private double nx11;
+
+		public ColumnNoise3D(double x, double z, double yScale, long seed) {
+			int x0 = (int) Math.floor(x);
+			int z0 = (int) Math.floor(z);
+			this.fx = fade(x - x0);
+			this.fz = fade(z - z0);
+			this.yScale = yScale;
+			long seedMul = seed * 0x9E3779B97F4A7C15L;
+			this.baseX0 = Long.rotateLeft(seedMul ^ ((long) x0 * 0xBF58476D1CE4E5B9L), 27);
+			this.baseX1 = Long.rotateLeft(seedMul ^ ((long) (x0 + 1) * 0xBF58476D1CE4E5B9L), 27);
+			this.z0Mul = (long) z0 * 0xD6E8FEB86659FD93L;
+			this.z1Mul = (long) (z0 + 1) * 0xD6E8FEB86659FD93L;
+		}
+
+		public double sample(int y) {
+			double sy = y * yScale;
+			int y0 = (int) Math.floor(sy);
+			if (y0 != cachedY0) {
+				if (y0 == cachedY0 + 1) {
+					nx00 = nx10;
+					nx01 = nx11;
+					evalSliceUpper(y0 + 1);
+				} else if (y0 == cachedY0 - 1) {
+					nx10 = nx00;
+					nx11 = nx01;
+					evalSliceLower(y0);
+				} else {
+					evalSliceLower(y0);
+					evalSliceUpper(y0 + 1);
+				}
+				cachedY0 = y0;
+			}
+			double fy = fade(sy - y0);
+			double nxy0 = lerp(nx00, nx10, fy);
+			double nxy1 = lerp(nx01, nx11, fy);
+			return lerp(nxy0, nxy1, fz);
+		}
+
+		private void evalSliceLower(int yInt) {
+			long yMul = (long) yInt * 0x94D049BB133111EBL;
+			long h0 = Long.rotateLeft(baseX0 ^ yMul, 31);
+			long h1 = Long.rotateLeft(baseX1 ^ yMul, 31);
+			nx00 = lerp(finishHashSigned(h0 ^ z0Mul), finishHashSigned(h1 ^ z0Mul), fx);
+			nx01 = lerp(finishHashSigned(h0 ^ z1Mul), finishHashSigned(h1 ^ z1Mul), fx);
+		}
+
+		private void evalSliceUpper(int yInt) {
+			long yMul = (long) yInt * 0x94D049BB133111EBL;
+			long h0 = Long.rotateLeft(baseX0 ^ yMul, 31);
+			long h1 = Long.rotateLeft(baseX1 ^ yMul, 31);
+			nx10 = lerp(finishHashSigned(h0 ^ z0Mul), finishHashSigned(h1 ^ z0Mul), fx);
+			nx11 = lerp(finishHashSigned(h0 ^ z1Mul), finishHashSigned(h1 ^ z1Mul), fx);
+		}
+	}
+
+	/**
+	 * Vertical-column Beta 1.7.3 overflow density evaluator at fixed {@code (worldX, worldZ)}.
+	 * Precomputes 2D wall envelope and reuses {@link ColumnNoise3D} slices across {@code y}.
+	 */
+	public static final class BetaOverflowColumn {
+		private final ColumnNoise3D bandA;
+		private final ColumnNoise3D bandB;
+		private final double topHeight;
+
+		public BetaOverflowColumn(int worldX, int worldZ, long seed) {
+			int ox = overflowCoord(worldX, 0.03125);
+			int oz = overflowCoord(worldZ, 0.03125);
+			this.bandA = new ColumnNoise3D(ox * 0.045, oz * 0.045, 0.075, seed ^ 0x41C64E6DL);
+			this.bandB = new ColumnNoise3D(ox * 0.095, oz * 0.095, 0.042, seed ^ 0x6C078965L);
+			double macroWall = fbm2D(worldX * 0.014, worldZ * 0.014, seed ^ 0x12345678L, 3, 2.0, 0.5);
+			this.topHeight = 168.0 + macroWall * 44.0;
+		}
+
+		public double densityAt(int y) {
+			double a = bandA.sample(y);
+			double b = bandB.sample(y);
+
+			double verticalBias;
+			if (y < 0) {
+				verticalBias = 0.45 + (-y) * 0.01;
+			} else if (y > topHeight) {
+				verticalBias = -(y - topHeight) * 0.09;
+			} else {
+				verticalBias = 0.24 - (y / topHeight) * 0.14;
+			}
+
+			double tunnelCarve = Math.abs(a * 0.65 + b * 0.35);
+			double swissCheese = (tunnelCarve - 0.22) * 1.45;
+			return verticalBias + swissCheese;
+		}
+
+		/**
+		 * Upper bound on {@code y} above which {@link #densityAt(int)} is guaranteed {@code <= 0.0}.
+		 */
+		public int maxPossibleSolidY() {
+			return (int) Math.floor(topHeight + 13.0);
+		}
+
+		/**
+		 * Upper bound on negative {@code y} at or below which {@code densityAt(y) - penalty > 0.0}
+		 * holds unconditionally for all columns.
+		 */
+		public static int guaranteedSolidYMax(double penalty) {
+			if (penalty <= 0.0) {
+				return -1;
+			}
+			double needed = (penalty - 0.131) * 100.0;
+			return needed <= 0.0 ? -1 : -((int) Math.floor(needed) + 2);
+		}
 	}
 }

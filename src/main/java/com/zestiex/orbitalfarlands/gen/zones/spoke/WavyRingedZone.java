@@ -18,6 +18,10 @@ public class WavyRingedZone extends FarLandsZone {
 	}
 
 	private static int surfaceHeight(int worldX, int worldZ, long worldSeed) {
+		double plateauNoise = FarLandsNoise.noise2D(worldX * 0.008, worldZ * 0.008, worldSeed ^ 0xA401L);
+		if (plateauNoise > 0.42) {
+			return 100;
+		}
 		double waves = Math.sin(worldX * 0.05) * Math.cos(worldZ * 0.05) * 14.0;
 
 		// Repeating ring centers every 256 blocks
@@ -25,10 +29,6 @@ public class WavyRingedZone extends FarLandsZone {
 		int rz = Math.floorDiv(worldZ + 128, 256) * 256;
 		double ring = FarLandsNoise.concentricRing(worldX, worldZ, rx, rz) * 10.0;
 
-		double plateauNoise = FarLandsNoise.noise2D(worldX * 0.008, worldZ * 0.008, worldSeed ^ 0xA401L);
-		if (plateauNoise > 0.42) {
-			return 100;
-		}
 		return 74 + (int) Math.round(waves + ring);
 	}
 

@@ -216,7 +216,10 @@ Defined in [orbital_farlands.mixins.json](file:///c:/Users/1128char/OneDrive%20-
 
 ### Safety & Performance Guarantees
 
-- **Column-First Generation:** Heightmap-driven zones override `FarLandsZone#fillColumn` so 2D noise is evaluated once per `(x, z)` column rather than per `(x, y, z)` block.
+- **Column-First & Section-Batched Generation:** Heightmap-driven zones override `FarLandsZone#fillColumn` so 2D noise is evaluated once per `(x, z)` column, and solid vertical spans write via `FarLandsZone#fillSolidRange` / cached `LevelChunkSection` lookups once per 16-block section instead of per block.
+- **Vertical 3D & Beta Noise Slice Caching:** `FarLandsNoise.ColumnNoise3D` and `BetaOverflowColumn` precompute horizontal corner hashes and slide cached vertical slices across consecutive `Y` steps, skipping guaranteed-air sky heights and guaranteed-solid deep bedrock/deepslate layers with bit-identical output.
+- **Uniform-Chunk & Binary-Search Zone Routing:** `NoiseChunkGeneratorMixin` uses `ZoneRegistry.lookupUniformChunk` to resolve axis/zone once per non-straddling chunk (and binary-searches sorted `ZoneEntry[]` arrays per column on straddling chunks).
+- **Low-Allocation Decoration:** `CustomFeaturePlacer` caches `BlockState` / `BlockState[]` constants and reuses `BlockPos.MutableBlockPos` cursors across trees, petals/flowers, and structures.
 - **No Cascading Chunk Loads:** `CustomFeaturePlacer.setBlockSafe` always checks `level.ensureCanWrite(pos)` and vertical bounds before writing, using `Block.UPDATE_KNOWN_SHAPE` without neighbor updates.
 - **Negative-Coordinate Safe Modulo:** Periodic patterns and slice checks use `Math.floorMod` and `Math.floorDiv` so `-X` and negative lateral coordinates behave identically to positive ones.
 - **26.3 Block Collections:** Dyed and weathering blocks use Minecraft 26.3's `ColorCollection` (`Blocks.WOOL`, `Blocks.CONCRETE`, `Blocks.DYED_TERRACOTTA`, `Blocks.STAINED_GLASS`) and `WeatheringCopperCollection` (`Blocks.COPPER_BLOCK`, `Blocks.LIGHTNING_ROD`) APIs.

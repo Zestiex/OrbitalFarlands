@@ -5,6 +5,7 @@ import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * +X #5 (4800-6000): Jagged ice/snow Spikelands built from ridged multifractal noise.
@@ -60,20 +61,32 @@ public class SpikelandsZone extends FarLandsZone {
 			long worldSeed
 	) {
 		int top = Math.min(maxY, spikeHeight(worldX, worldZ, worldSeed));
-		for (int y = minY; y <= top; y++) {
-			BlockState state;
-			if (y == minY) {
-				state = BEDROCK;
-			} else if (y >= 175) {
-				state = (y & 3) == 0 ? BLUE_ICE : SNOW_BLOCK;
-			} else if (y >= 115) {
-				state = PACKED_ICE;
-			} else if (y >= top - 4 && y >= 64) {
-				state = SNOW_BLOCK;
-			} else {
-				state = y < 0 ? DEEPSLATE : STONE;
+		if (top < minY) {
+			return;
+		}
+		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, top), DEEPSLATE);
+
+		int stoneEnd = Math.min(Math.min(114, top), Math.max(63, top - 5));
+		fillSolidRange(chunk, lx, lz, Math.max(0, minY + 1), stoneEnd, STONE);
+		fillSolidRange(chunk, lx, lz, Math.max(Math.max(64, top - 4), minY + 1), Math.min(114, top), SNOW_BLOCK);
+		fillSolidRange(chunk, lx, lz, Math.max(115, minY + 1), Math.min(174, top), PACKED_ICE);
+
+		int iceTopStart = Math.max(175, minY + 1);
+		if (iceTopStart <= top) {
+			int sectionsCount = chunk.getSectionsCount();
+			int y = iceTopStart;
+			while (y <= top) {
+				int sectionEnd = Math.min(top, y | 15);
+				int secIdx = chunk.getSectionIndex(y);
+				if (secIdx >= 0 && secIdx < sectionsCount) {
+					LevelChunkSection section = chunk.getSection(secIdx);
+					for (int cy = y; cy <= sectionEnd; cy++) {
+						section.setBlockState(lx, cy & 15, lz, (cy & 3) == 0 ? BLUE_ICE : SNOW_BLOCK, false);
+					}
+				}
+				y = sectionEnd + 1;
 			}
-			setSectionBlock(chunk, lx, y, lz, state);
 		}
 	}
 }

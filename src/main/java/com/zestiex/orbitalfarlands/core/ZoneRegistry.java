@@ -61,7 +61,20 @@ public final class ZoneRegistry {
 		}
 	}
 
-	private static volatile Map<Axis, List<ZoneEntry>> tracks = new EnumMap<>(Axis.class);
+	public record UniformChunkZone(
+			Axis axis,
+			FarLandsZone zone,
+			int startDepth,
+			int endDepth,
+			int zoneLength,
+			int startDistance
+	) {
+	}
+
+	private record TrackSnapshot(Map<Axis, List<ZoneEntry>> map, ZoneEntry[][] byOrdinal) {
+	}
+
+	private static volatile TrackSnapshot snapshot;
 
 	static {
 		rebuild();
@@ -73,13 +86,17 @@ public final class ZoneRegistry {
 	public static synchronized void rebuild() {
 		FarLandsConfig cfg = ConfigManager.get();
 		Map<Axis, List<ZoneEntry>> next = new EnumMap<>(Axis.class);
-		for (Axis axis : Axis.values()) {
+		Axis[] axes = Axis.values();
+		ZoneEntry[][] byOrdinal = new ZoneEntry[axes.length][];
+		for (Axis axis : axes) {
 			String preset = cfg.axisAssignments != null
 					? cfg.axisAssignments.getOrDefault(axis.name(), defaultPreset(axis))
 					: defaultPreset(axis);
-			next.put(axis, Collections.unmodifiableList(buildTrack(preset, cfg)));
+			List<ZoneEntry> built = Collections.unmodifiableList(buildTrack(preset, cfg));
+			next.put(axis, built);
+			byOrdinal[axis.ordinal()] = built.toArray(ZoneEntry[]::new);
 		}
-		tracks = next;
+		snapshot = new TrackSnapshot(next, byOrdinal);
 	}
 
 	private static String defaultPreset(Axis axis) {
@@ -180,17 +197,91 @@ public final class ZoneRegistry {
 			return null;
 		}
 
-		List<ZoneEntry> list = tracks.get(axis);
-		if (list == null || list.isEmpty()) {
+		ZoneEntry[] entries = snapshot.byOrdinal()[axis.ordinal()];
+		ZoneEntry entry = findEntry(entries, depth);
+		if (entry == null) {
 			return null;
 		}
-		for (ZoneEntry entry : list) {
-			if (depth >= entry.startDepth() && depth < entry.endDepth()) {
-				return new ZoneLookup(axis, entry.zone(), depth, depth - entry.startDepth(), entry.startDepth(), entry.endDepth());
+		return new ZoneLookup(axis, entry.zone(), depth, Math.max(0, depth - entry.startDepth()), entry.startDepth(), entry.endDepth());
+	}
+
+	private static ZoneEntry findEntry(ZoneEntry[] entries, int depth) {
+		int len = entries.length;
+		if (len == 0) {
+			return null;
+		}
+		if (len == 1) {
+			return entries[0];
+		}
+		int lo = 0;
+		int hi = len - 1;
+		while (lo <= hi) {
+			int mid = (lo + hi) >>> 1;
+			ZoneEntry e = entries[mid];
+			if (depth < e.startDepth()) {
+				hi = mid - 1;
+			} else if (depth >= e.endDepth()) {
+				lo = mid + 1;
+			} else {
+				return e;
 			}
 		}
-		ZoneEntry last = list.get(list.size() - 1);
-		return new ZoneLookup(axis, last.zone(), depth, Math.max(0, depth - last.startDepth()), last.startDepth(), last.endDepth());
+		return entries[len - 1];
+	}
+
+	/**
+	 * Fast-path check for whether every column in {@code chunkPos} belongs to the same
+	 * cardinal axis and {@link FarLandsZone}. Returns {@code null} for straddling chunks.
+	 */
+	public static UniformChunkZone lookupUniformChunk(ChunkPos chunkPos) {
+		return lookupUniformChunk(chunkPos, ConfigManager.get());
+	}
+
+	public static UniformChunkZone lookupUniformChunk(ChunkPos chunkPos, FarLandsConfig cfg) {
+		if (!cfg.enabled || cfg.farLandsStartDistance < 1) {
+			return null;
+		}
+		int dStart = cfg.farLandsStartDistance;
+		int minX = chunkPos.getMinBlockX();
+		int maxX = chunkPos.getMaxBlockX();
+		int minZ = chunkPos.getMinBlockZ();
+		int maxZ = chunkPos.getMaxBlockZ();
+		long maxAbsX = Math.max(Math.abs((long) minX), Math.abs((long) maxX));
+		long maxAbsZ = Math.max(Math.abs((long) minZ), Math.abs((long) maxZ));
+
+		Axis axis;
+		long minDepth;
+		long maxDepth;
+		if (minX >= dStart && minX >= maxAbsZ) {
+			axis = Axis.POS_X;
+			minDepth = (long) minX - dStart;
+			maxDepth = (long) maxX - dStart;
+		} else if (maxX <= -dStart && -(long) maxX >= maxAbsZ) {
+			axis = Axis.NEG_X;
+			minDepth = -(long) maxX - dStart;
+			maxDepth = -(long) minX - dStart;
+		} else if (minZ >= dStart && minZ > maxAbsX) {
+			axis = Axis.POS_Z;
+			minDepth = (long) minZ - dStart;
+			maxDepth = (long) maxZ - dStart;
+		} else if (maxZ <= -dStart && -(long) maxZ > maxAbsX) {
+			axis = Axis.NEG_Z;
+			minDepth = -(long) maxZ - dStart;
+			maxDepth = -(long) minZ - dStart;
+		} else {
+			return null;
+		}
+
+		ZoneEntry[] entries = snapshot.byOrdinal()[axis.ordinal()];
+		ZoneEntry entry = findEntry(entries, (int) Math.min(Integer.MAX_VALUE, minDepth));
+		if (entry == null) {
+			return null;
+		}
+		boolean uniform = maxDepth < entry.endDepth() || entry == entries[entries.length - 1];
+		if (!uniform) {
+			return null;
+		}
+		return new UniformChunkZone(axis, entry.zone(), entry.startDepth(), entry.endDepth(), entry.length(), dStart);
 	}
 
 	/**
@@ -205,7 +296,10 @@ public final class ZoneRegistry {
 	 * Returns true if any block inside {@code chunkPos} crosses the Far Lands boundary.
 	 */
 	public static boolean isFarLandsChunk(ChunkPos chunkPos) {
-		FarLandsConfig cfg = ConfigManager.get();
+		return isFarLandsChunk(chunkPos, ConfigManager.get());
+	}
+
+	public static boolean isFarLandsChunk(ChunkPos chunkPos, FarLandsConfig cfg) {
 		if (!cfg.enabled) {
 			return false;
 		}
@@ -216,7 +310,7 @@ public final class ZoneRegistry {
 	}
 
 	public static List<ZoneEntry> getZonesForAxis(Axis axis) {
-		return tracks.getOrDefault(axis, List.of());
+		return snapshot.map().getOrDefault(axis, List.of());
 	}
 
 	public static ZoneEntry findZone(Axis axis, String zoneId) {

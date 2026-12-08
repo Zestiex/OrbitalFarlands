@@ -1,6 +1,7 @@
 package com.zestiex.orbitalfarlands.mixin;
 
 import com.zestiex.orbitalfarlands.config.ConfigManager;
+import com.zestiex.orbitalfarlands.config.FarLandsConfig;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
@@ -31,14 +32,15 @@ public abstract class ChunkGeneratorMixin {
 			StructureManager structureManager,
 			CallbackInfo ci
 	) {
-		if (!ConfigManager.get().enabled || level == null) {
+		FarLandsConfig cfg = ConfigManager.get();
+		if (!cfg.enabled || level == null) {
 			return;
 		}
 		if (!Level.OVERWORLD.equals(level.getLevel().dimension())) {
 			return;
 		}
 		ChunkPos cp = chunk.getPos();
-		if (!ZoneRegistry.isFarLandsChunk(cp)) {
+		if (!ZoneRegistry.isFarLandsChunk(cp, cfg)) {
 			return;
 		}
 		ZoneRegistry.ZoneLookup centerLookup = ZoneRegistry.lookup(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
@@ -59,10 +61,11 @@ public abstract class ChunkGeneratorMixin {
 			ResourceKey<Level> levelKey,
 			CallbackInfo ci
 	) {
-		if (ConfigManager.get().enabled
-				&& ConfigManager.get().suppressVanillaStructures
+		FarLandsConfig cfg = ConfigManager.get();
+		if (cfg.enabled
+				&& cfg.suppressVanillaStructures
 				&& Level.OVERWORLD.equals(levelKey)
-				&& ZoneRegistry.isFarLandsChunk(chunk.getPos())) {
+				&& ZoneRegistry.isFarLandsChunk(chunk.getPos(), cfg)) {
 			ci.cancel();
 		}
 	}
@@ -74,11 +77,12 @@ public abstract class ChunkGeneratorMixin {
 			ChunkAccess chunk,
 			CallbackInfo ci
 	) {
-		if (ConfigManager.get().enabled
-				&& ConfigManager.get().suppressVanillaStructures
+		FarLandsConfig cfg = ConfigManager.get();
+		if (cfg.enabled
+				&& cfg.suppressVanillaStructures
 				&& level != null
 				&& Level.OVERWORLD.equals(level.getLevel().dimension())
-				&& ZoneRegistry.isFarLandsChunk(chunk.getPos())) {
+				&& ZoneRegistry.isFarLandsChunk(chunk.getPos(), cfg)) {
 			ci.cancel();
 		}
 	}

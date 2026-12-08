@@ -6,6 +6,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * Shared entry zone across all axes: Classic Beta 1.7.3 32-bit overflow Far Lands.
@@ -27,11 +28,12 @@ public class ClassicFarLandsZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed);
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed);
+		double density = col.densityAt(y);
 		if (density <= 0.0) {
 			return AIR;
 		}
-		double above = FarLandsNoise.betaOverflowDensity(worldX, y + 1, worldZ, worldSeed);
+		double above = col.densityAt(y + 1);
 		if (above <= 0.0 && y >= 50) {
 			// Occasional glitched snowy grass without snow on top
 			if (FarLandsNoise.hash01(worldSeed ^ 0x5104L, worldX, y, worldZ) < 0.08) {
@@ -40,7 +42,7 @@ public class ClassicFarLandsZone extends FarLandsZone {
 			return GRASS;
 		}
 		if (y >= 48) {
-			double above3 = FarLandsNoise.betaOverflowDensity(worldX, y + 3, worldZ, worldSeed);
+			double above3 = col.densityAt(y + 3);
 			if (above3 <= 0.0) {
 				return DIRT;
 			}
@@ -62,16 +64,24 @@ public class ClassicFarLandsZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		int topClamp = Math.min(maxY, 224);
+		if (maxY < minY) {
+			return;
+		}
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed);
+		int topClamp = Math.min(Math.min(maxY, 224), col.maxPossibleSolidY());
+		int nonNegMinY = Math.max(0, minY);
 		boolean prevSolid = false;
 		int solidBelowAir = 0;
+		int sectionsCount = chunk.getSectionsCount();
+		int cachedSecY = Integer.MIN_VALUE;
+		LevelChunkSection cachedSec = null;
 
-		for (int y = topClamp; y >= minY; y--) {
+		for (int y = topClamp; y >= nonNegMinY; y--) {
 			if (y == minY) {
 				setSectionBlock(chunk, lx, y, lz, BEDROCK);
 				continue;
 			}
-			double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed);
+			double density = col.densityAt(y);
 			if (density > 0.0) {
 				BlockState state;
 				if (!prevSolid && y >= 50) {
@@ -81,15 +91,28 @@ public class ClassicFarLandsZone extends FarLandsZone {
 					state = DIRT;
 					solidBelowAir++;
 				} else {
-					state = y < 0 ? DEEPSLATE : STONE;
+					state = STONE;
 					solidBelowAir = 0;
 				}
-				setSectionBlock(chunk, lx, y, lz, state);
+				int secY = y >> 4;
+				if (secY != cachedSecY) {
+					cachedSecY = secY;
+					int secIdx = chunk.getSectionIndex(y);
+					cachedSec = (secIdx >= 0 && secIdx < sectionsCount) ? chunk.getSection(secIdx) : null;
+				}
+				if (cachedSec != null) {
+					cachedSec.setBlockState(lx, y & 15, lz, state, false);
+				}
 				prevSolid = true;
 			} else {
 				prevSolid = false;
 				solidBelowAir = 0;
 			}
+		}
+
+		if (minY < 0 && minY <= topClamp) {
+			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, topClamp), DEEPSLATE);
 		}
 	}
 }

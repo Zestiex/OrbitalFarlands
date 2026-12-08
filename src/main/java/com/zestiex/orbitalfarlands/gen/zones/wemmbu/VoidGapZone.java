@@ -10,6 +10,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * +X #10 (10800-12000): Dense Far Lands wall perforated by vertical void chasms with exposed Trial Chamber rooms.
@@ -20,8 +21,11 @@ public class VoidGapZone extends FarLandsZone {
 	}
 
 	private static boolean isVoidChasm(int worldX, int worldZ, long worldSeed) {
+		if (Math.floorMod(worldX, 24) < 5) {
+			return true;
+		}
 		double gap = FarLandsNoise.noise2D(worldX * 0.04, worldZ * 0.04, worldSeed ^ 0x1001L);
-		return gap > 0.22 || Math.floorMod(worldX, 24) < 5;
+		return gap > 0.22;
 	}
 
 	@Override
@@ -32,11 +36,12 @@ public class VoidGapZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x1009L);
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1009L);
+		double density = col.densityAt(y);
 		if (density <= 0.0) {
 			return AIR;
 		}
-		double above = FarLandsNoise.betaOverflowDensity(worldX, y + 1, worldZ, worldSeed ^ 0x1009L);
+		double above = col.densityAt(y + 1);
 		if (above <= 0.0 && y >= 50) {
 			return GRASS;
 		}
@@ -57,23 +62,43 @@ public class VoidGapZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		if (isVoidChasm(worldX, worldZ, worldSeed)) {
+		if (maxY < minY || isVoidChasm(worldX, worldZ, worldSeed)) {
 			return;
 		}
-		int topClamp = Math.min(maxY, 215);
+		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1009L);
+		int topClamp = Math.min(Math.min(maxY, 215), col.maxPossibleSolidY());
+		int nonNegMinY = Math.max(0, minY);
 		boolean prevSolid = false;
-		for (int y = topClamp; y >= minY; y--) {
+		int sectionsCount = chunk.getSectionsCount();
+		int cachedSecY = Integer.MIN_VALUE;
+		LevelChunkSection cachedSec = null;
+
+		for (int y = topClamp; y >= nonNegMinY; y--) {
 			if (y == minY) {
 				setSectionBlock(chunk, lx, y, lz, BEDROCK);
 				continue;
 			}
-			double density = FarLandsNoise.betaOverflowDensity(worldX, y, worldZ, worldSeed ^ 0x1009L);
+			double density = col.densityAt(y);
 			if (density > 0.0) {
-				setSectionBlock(chunk, lx, y, lz, (!prevSolid && y >= 50) ? GRASS : (y < 0 ? DEEPSLATE : STONE));
+				BlockState state = (!prevSolid && y >= 50) ? GRASS : STONE;
+				int secY = y >> 4;
+				if (secY != cachedSecY) {
+					cachedSecY = secY;
+					int secIdx = chunk.getSectionIndex(y);
+					cachedSec = (secIdx >= 0 && secIdx < sectionsCount) ? chunk.getSection(secIdx) : null;
+				}
+				if (cachedSec != null) {
+					cachedSec.setBlockState(lx, y & 15, lz, state, false);
+				}
 				prevSolid = true;
 			} else {
 				prevSolid = false;
 			}
+		}
+
+		if (minY < 0 && minY <= topClamp) {
+			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, topClamp), DEEPSLATE);
 		}
 	}
 

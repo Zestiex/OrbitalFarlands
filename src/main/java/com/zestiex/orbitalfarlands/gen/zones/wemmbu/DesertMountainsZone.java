@@ -10,6 +10,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -63,19 +64,32 @@ public class DesertMountainsZone extends FarLandsZone {
 			long worldSeed
 	) {
 		int top = Math.min(maxY, heightAt(worldX, worldZ, worldSeed));
-		for (int y = minY; y <= top; y++) {
-			BlockState state;
-			if (y == minY) {
-				state = BEDROCK;
-			} else if (y >= top - 2) {
-				state = SAND;
-			} else if (y >= 0) {
-				state = (y & 7) < 2 ? RED_SANDSTONE : SANDSTONE;
-			} else {
-				state = DEEPSLATE;
-			}
-			setSectionBlock(chunk, lx, y, lz, state);
+		if (top < minY) {
+			return;
 		}
+		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+		int sandStart = top - 2;
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, sandStart - 1), DEEPSLATE);
+
+		int ssStart = Math.max(0, minY + 1);
+		int ssEnd = sandStart - 1;
+		if (ssStart <= ssEnd) {
+			int sectionsCount = chunk.getSectionsCount();
+			int y = ssStart;
+			while (y <= ssEnd) {
+				int sectionEnd = Math.min(ssEnd, y | 15);
+				int secIdx = chunk.getSectionIndex(y);
+				if (secIdx >= 0 && secIdx < sectionsCount) {
+					LevelChunkSection section = chunk.getSection(secIdx);
+					for (int cy = y; cy <= sectionEnd; cy++) {
+						section.setBlockState(lx, cy & 15, lz, (cy & 7) < 2 ? RED_SANDSTONE : SANDSTONE, false);
+					}
+				}
+				y = sectionEnd + 1;
+			}
+		}
+
+		fillSolidRange(chunk, lx, lz, Math.max(sandStart, minY + 1), top, SAND);
 	}
 
 	@Override

@@ -88,8 +88,9 @@ public class DripstoneCanyonZone extends FarLandsZone {
 			fillHeightColumn(chunk, lx, lz, minY, maxY, top, GRASS, DIRT);
 		}
 		if (Math.floorMod(worldX, 17) == 0 && Math.floorMod(worldZ, 17) == 0) {
-			for (int y = 150; y <= Math.min(200, maxY); y++) {
-				if (Math.floorMod(y, 13) == 0) {
+			int skyCap = Math.min(200, maxY);
+			for (int y = 156; y <= skyCap; y += 13) {
+				if (y >= minY) {
 					setSectionBlock(chunk, lx, y, lz, DRIPSTONE_BLOCK);
 				}
 			}
@@ -102,13 +103,15 @@ public class DripstoneCanyonZone extends FarLandsZone {
 		int baseZ = chunk.getPos().getMinBlockZ();
 		int floorSamples = 0;
 
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		for (int lx = 0; lx < 16; lx++) {
 			for (int lz = 0; lz < 16; lz++) {
 				int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
 				if (y >= 8 && y <= 26) {
 					floorSamples++;
 					if (random.nextFloat() < 0.16f) {
-						CustomFeaturePlacer.setBlockSafe(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), POINTED_DRIPSTONE_UP);
+						cursor.set(baseX + lx, y + 1, baseZ + lz);
+						CustomFeaturePlacer.setBlockSafe(level, cursor, POINTED_DRIPSTONE_UP);
 					}
 				}
 			}
