@@ -23,6 +23,7 @@ Vanilla clients can join directly with **zero client-side mods or resource packs
    - [Safety & Performance Guarantees](#safety--performance-guarantees)
    - [Project Package Layout](#project-package-layout)
 6. [Building, Testing & Running](#building-testing--running)
+7. [Releasing](#releasing)
 
 ---
 
@@ -276,3 +277,27 @@ Requires **Java 25** (`JAVA_HOME` set to JDK 25):
 # Render offline top-down & vertical cross-section PNG previews for every zone (outputs to build/previews/)
 .\gradlew.bat renderPreviews
 ```
+
+---
+
+## Releasing
+
+Automated GitHub Releases are handled by [.github/workflows/release.yml](.github/workflows/release.yml). On every release trigger, GitHub Actions builds the mod with Java 25, runs the JUnit 5 test suite (`./gradlew --no-daemon clean test build`), verifies that `orbital_farlands-<version>.jar` and `orbital_farlands-<version>-sources.jar` exist, and publishes a GitHub Release with the built JARs attached, compatibility and installation notes, and auto-generated changelog notes.
+
+### Option 1: Push a Version Tag (`v*`)
+
+1. Update `version` in `gradle.properties`, commit, and push to `main`.
+2. Create and push a version tag starting with `v` followed by a digit (e.g., `v0.1.0`):
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+### Option 2: Manual Trigger (`workflow_dispatch`)
+
+1. Open **Actions → Release → Run workflow** on GitHub.
+2. Select the branch you want to release from.
+3. Optionally enter a **`tag`** override (defaults to `v<version>` read from `gradle.properties`; must start with `v` followed by a digit, such as `v0.1.0`).
+4. Optionally check **`prerelease`** (`false` by default) to mark the GitHub Release as a prerelease.
+5. Click **Run workflow**.
