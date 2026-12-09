@@ -12,6 +12,7 @@ import com.zestiex.orbitalfarlands.core.Axis;
 import com.zestiex.orbitalfarlands.core.FarLandsZone;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
+import com.zestiex.orbitalfarlands.gen.LegacyFarLandsNoise;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
@@ -408,5 +409,48 @@ class FarLandsModTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	void legacyFarLandsOverflowAndStructure() {
+		long seed = 42L;
+		int[][] coords = {
+				{12_550_821, 0, 0},
+				{12_551_321, 17, 500},
+				{12_551_000, 12_551_000, 179},
+				{-12_551_000, -42, 179},
+				{1000, 5, 0}
+		};
+		for (int[] c : coords) {
+			int vx = LegacyFarLandsNoise.virtualX(c[0], c[1], c[2]);
+			int vz = LegacyFarLandsNoise.virtualZ(c[0], c[1], c[2]);
+			double[] col = new double[320];
+			LegacyFarLandsNoise.sampleColumn(vx, vz, seed, col);
+			for (int y = -64; y < 256; y++) {
+				double point = LegacyFarLandsNoise.sampleInterpolated(vx, y, vz, seed);
+				assertTrue(Double.isFinite(point), "Non-finite density at y=" + y);
+				assertEquals(Double.doubleToLongBits(point), Double.doubleToLongBits(col[y + 64]),
+						"sampleColumn mismatch at y=" + y);
+			}
+			assertTrue(LegacyFarLandsNoise.sampleInterpolated(vx, 256, vz, seed) <= 0.0);
+			assertTrue(LegacyFarLandsNoise.sampleInterpolated(vx, -60, vz, seed) > 0.0);
+		}
+
+		// Verify ClassicFarLandsZone forms high sheer walls with tunnels and bedrock floor
+		FarLandsZone classic = ZoneRegistry.findZone(Axis.POS_X, "classic_farlands").zone();
+		boolean foundHighSolid = false;
+		boolean foundTunnelAir = false;
+		for (int z = -128; z <= 128; z += 4) {
+			assertEquals(Blocks.BEDROCK.defaultBlockState(), classic.getBlockState(12_550_900, -64, z, 79, 79, 1200, seed));
+			assertEquals(Blocks.AIR.defaultBlockState(), classic.getBlockState(12_550_900, 256, z, 79, 79, 1200, seed));
+			if (!classic.getBlockState(12_550_900, 190, z, 79, 79, 1200, seed).isAir()) {
+				foundHighSolid = true;
+			}
+			if (classic.getBlockState(12_550_900, 120, z, 79, 79, 1200, seed).isAir()) {
+				foundTunnelAir = true;
+			}
+		}
+		assertTrue(foundHighSolid, "Expected sheer Far Lands wall above Y=180");
+		assertTrue(foundTunnelAir, "Expected Swiss-cheese tunnel voids inside Far Lands wall");
 	}
 }

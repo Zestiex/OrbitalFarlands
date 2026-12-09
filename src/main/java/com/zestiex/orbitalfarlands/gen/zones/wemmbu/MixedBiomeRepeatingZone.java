@@ -13,36 +13,85 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * +X #11 (12000-13200): Chaotic repeating 8x8 grid mashing together random vanilla biome palettes.
+ * +X #11 (12000-13200): 16x16 elevated chunk pillars at Y=200..255 with 5 terrain archetypes
+ * and randomized per-chunk biome surface palettes (Grass, Sand, Red Sand/Terracotta, Snow, Mycelium).
  */
 public class MixedBiomeRepeatingZone extends FarLandsZone {
-	private static final BlockState TERRACOTTA = Blocks.TERRACOTTA.defaultBlockState();
+	private static final BlockState SAND = Blocks.SAND.defaultBlockState();
+	private static final BlockState SANDSTONE = Blocks.SANDSTONE.defaultBlockState();
 	private static final BlockState RED_SAND = Blocks.RED_SAND.defaultBlockState();
-	private static final BlockState PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState();
+	private static final BlockState TERRACOTTA = Blocks.TERRACOTTA.defaultBlockState();
 	private static final BlockState SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState();
-	private static final BlockState MUD = Blocks.MUD.defaultBlockState();
-	private static final BlockState MANGROVE_ROOTS = Blocks.MANGROVE_ROOTS.defaultBlockState();
 	private static final BlockState MYCELIUM = Blocks.MYCELIUM.defaultBlockState();
-	private static final BlockState DRIPSTONE_BLOCK = Blocks.DRIPSTONE_BLOCK.defaultBlockState();
 
 	public MixedBiomeRepeatingZone() {
 		super("mixed_biome_repeating", "Mixed-Biome Repeating Grid", false, false, 12000, 13200);
 	}
 
-	private static int paletteFor(int worldX, int worldZ, long worldSeed) {
-		int cellX = Math.floorMod(Math.floorDiv(worldX, 8), 8);
-		int cellZ = Math.floorMod(Math.floorDiv(worldZ, 8), 8);
-		return (int) (FarLandsNoise.hash01(worldSeed ^ 0x1101L, cellX, 0, cellZ) * 6.0);
+	private static long chunkHash(int worldX, int worldZ) {
+		return FarLandsNoise.chunkHashPaper(Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16));
 	}
 
-	private static int heightFor(int worldX, int worldZ, int palette, long worldSeed) {
-		double n = FarLandsNoise.fbm2D(Math.floorMod(worldX, 32) * 0.1, Math.floorMod(worldZ, 32) * 0.1, worldSeed ^ 0x1109L, 2, 2.0, 0.5);
-		int base = switch (palette) {
-			case 2 -> 92; // Badlands mesa
-			case 3 -> 104; // Ice spikes
-			default -> 74;
-		};
-		return base + (int) Math.round(n * 18.0);
+	private static int biomeIndex(long h) {
+		return (int) (Math.abs(h) % 20L);
+	}
+
+	private static int heightFor(int x, int z, long h) {
+		double t = (h & 2147483647L) / 2.147483647E9;
+		double pillarTop = 200.0 + t * 30.0;
+		double f1 = (h & 65535L) / 65535.0;
+		double f2 = ((h >> 16) & 65535L) / 65535.0;
+		double f3 = ((h >> 32) & 65535L) / 65535.0;
+		double f4 = ((h >> 48) & 65535L) / 65535.0;
+		double primFreq = 0.04 + f1 * 0.06;
+		double primAmp = 4.0 + f2 * 15.0;
+		double secFreq = 0.15 + f3 * 0.1;
+		double secAmp = 1.0 + f4 * 5.0;
+		double ppx = f2 * 100.0;
+		double ppz = f3 * 100.0;
+		double spx = f4 * 100.0;
+		double spz = f1 * 100.0;
+		double noise = primAmp * Math.sin((x + ppx) * primFreq) * Math.cos((z + ppz) * primFreq)
+				+ secAmp * Math.sin((x + spx) * secFreq) * Math.cos((z + spz) * secFreq);
+		int archetype = (int) (f1 * 5.0);
+		switch (archetype) {
+			case 0 -> noise *= 0.3;
+			case 1 -> noise = noise * 2.5 + 5.0;
+			case 2 -> noise = -Math.abs(noise) * 2.0;
+			case 3 -> noise *= 1.2;
+			default -> {
+				double detFreq = 0.4 + f1 * 0.2;
+				double detAmp = 3.0 + f2 * 3.0;
+				noise += detAmp * Math.sin((x + ppx) * detFreq) * Math.cos((z + ppz) * detFreq);
+			}
+		}
+		return Math.max(40, Math.min(310, (int) Math.floor(pillarTop + noise)));
+	}
+
+	private static BlockState topBlockFor(int biomeIdx) {
+		if (biomeIdx == 8) {
+			return SAND;
+		}
+		if (biomeIdx == 9 || biomeIdx == 19) {
+			return RED_SAND;
+		}
+		if (biomeIdx == 5 || biomeIdx == 6) {
+			return SNOW_BLOCK;
+		}
+		if (biomeIdx == 17) {
+			return MYCELIUM;
+		}
+		return GRASS;
+	}
+
+	private static BlockState underBlockFor(int biomeIdx) {
+		if (biomeIdx == 8) {
+			return SANDSTONE;
+		}
+		if (biomeIdx == 9 || biomeIdx == 19) {
+			return TERRACOTTA;
+		}
+		return DIRT;
 	}
 
 	@Override
@@ -50,19 +99,19 @@ public class MixedBiomeRepeatingZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		int palette = paletteFor(worldX, worldZ, worldSeed);
-		int top = heightFor(worldX, worldZ, palette, worldSeed);
+		long h = chunkHash(worldX, worldZ);
+		int top = heightFor(worldX, worldZ, h);
 		if (y > top) {
 			return AIR;
 		}
-		return switch (palette) {
-			case 0 -> y == top ? GRASS : (y >= top - 3 ? DIRT : undergroundStone(y, -64)); // Jungle
-			case 1 -> y >= top - 4 ? DRIPSTONE_BLOCK : undergroundStone(y, -64); // Dripstone
-			case 2 -> y == top ? RED_SAND : (y >= top - 8 ? TERRACOTTA : undergroundStone(y, -64)); // Badlands
-			case 3 -> y >= top - 6 ? PACKED_ICE : (y >= top - 10 ? SNOW_BLOCK : undergroundStone(y, -64)); // Ice
-			case 4 -> y == top ? MANGROVE_ROOTS : (y >= top - 3 ? MUD : undergroundStone(y, -64)); // Mangrove
-			default -> y == top ? MYCELIUM : (y >= top - 3 ? DIRT : undergroundStone(y, -64)); // Mushroom
-		};
+		int biomeIdx = biomeIndex(h);
+		if (y == top) {
+			return topBlockFor(biomeIdx);
+		}
+		if (y >= top - 2) {
+			return underBlockFor(biomeIdx);
+		}
+		return y < 0 ? DEEPSLATE : STONE;
 	}
 
 	@Override
@@ -79,37 +128,23 @@ public class MixedBiomeRepeatingZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		int palette = paletteFor(worldX, worldZ, worldSeed);
-		int top = Math.min(maxY, heightFor(worldX, worldZ, palette, worldSeed));
-		BlockState topState;
-		BlockState subState;
-		switch (palette) {
-			case 0 -> {
-				topState = GRASS;
-				subState = DIRT;
-			}
-			case 1 -> {
-				topState = DRIPSTONE_BLOCK;
-				subState = DRIPSTONE_BLOCK;
-			}
-			case 2 -> {
-				topState = RED_SAND;
-				subState = TERRACOTTA;
-			}
-			case 3 -> {
-				topState = PACKED_ICE;
-				subState = SNOW_BLOCK;
-			}
-			case 4 -> {
-				topState = MANGROVE_ROOTS;
-				subState = MUD;
-			}
-			default -> {
-				topState = MYCELIUM;
-				subState = DIRT;
-			}
+		long h = chunkHash(worldX, worldZ);
+		int top = Math.min(maxY, heightFor(worldX, worldZ, h));
+		if (top < minY) {
+			return;
 		}
-		fillHeightColumn(chunk, lx, lz, minY, maxY, top, topState, subState);
+		int biomeIdx = biomeIndex(h);
+		BlockState topState = topBlockFor(biomeIdx);
+		BlockState underState = underBlockFor(biomeIdx);
+
+		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+		int subStart = top - 2;
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, subStart - 1), DEEPSLATE);
+		fillSolidRange(chunk, lx, lz, Math.max(0, minY + 1), subStart - 1, STONE);
+		fillSolidRange(chunk, lx, lz, Math.max(subStart, minY + 1), top - 1, underState);
+		if (top > minY) {
+			setSectionBlock(chunk, lx, top, lz, topState);
+		}
 	}
 
 	@Override
@@ -120,10 +155,10 @@ public class MixedBiomeRepeatingZone extends FarLandsZone {
 		int lz = 4 + random.nextInt(8);
 		int worldX = baseX + lx;
 		int worldZ = baseZ + lz;
-		int palette = paletteFor(worldX, worldZ, worldSeed);
+		int biomeIdx = biomeIndex(chunkHash(worldX, worldZ));
 		int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
-		if (y > 55 && y < 220) {
-			if (palette == 0) {
+		if (y > 55 && y < 260) {
+			if (biomeIdx < 4) {
 				CustomFeaturePlacer.placeStandardTree(
 						level,
 						new BlockPos(worldX, y + 1, worldZ),
@@ -132,7 +167,7 @@ public class MixedBiomeRepeatingZone extends FarLandsZone {
 						7 + random.nextInt(4),
 						2
 				);
-			} else if (palette == 5) {
+			} else if (biomeIdx == 17) {
 				CustomFeaturePlacer.placeStandardTree(
 						level,
 						new BlockPos(worldX, y + 1, worldZ),

@@ -1,27 +1,71 @@
 package com.zestiex.orbitalfarlands.gen.zones.wemmbu;
 
 import com.zestiex.orbitalfarlands.core.FarLandsZone;
+import com.zestiex.orbitalfarlands.core.ZoneRegistry;
+import com.zestiex.orbitalfarlands.gen.CustomFeaturePlacer;
 import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * +X #8 (8400-9600): Extreme amplified towering mountains reaching Y=260..310.
+ * +X #8 (8400-9600): Extreme rotated domain-warped towering green mountains reaching Y=311.
  */
 public class GiantMountainsZone extends FarLandsZone {
-	private static final BlockState CALCITE = Blocks.CALCITE.defaultBlockState();
-	private static final BlockState SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState();
+	private static final BlockState POPPY = Blocks.POPPY.defaultBlockState();
+	private static final BlockState DANDELION = Blocks.DANDELION.defaultBlockState();
 
 	public GiantMountainsZone() {
 		super("giant_mountains", "Giant Mountains", false, false, 8400, 9600);
 	}
 
-	private static int mountainHeight(int worldX, int worldZ, long worldSeed) {
-		double fbm = FarLandsNoise.fbm2D(worldX * 0.009, worldZ * 0.009, worldSeed ^ 0x801L, 4, 2.0, 0.52);
-		double ridge = FarLandsNoise.ridged2D(worldX * 0.014, worldZ * 0.014, worldSeed ^ 0x809L, 3);
-		return 110 + (int) Math.round(Math.max(0.0, fbm + 0.5) * 85.0 + ridge * 135.0);
+	private static double rotatedNoise(long seed, double x, double z, double scale, double cosine, double sine) {
+		double a = (cosine * x + sine * z) / scale;
+		double b = (cosine * z - sine * x) / scale;
+		long ix = (long) Math.floor(a);
+		long iz = (long) Math.floor(b);
+		double fa = a - ix;
+		double fb = b - iz;
+		double u = FarLandsNoise.seaSmooth(fa);
+		double v = FarLandsNoise.seaSmooth(fb);
+		double north = FarLandsNoise.seaLerp(grad(seed, ix, iz, fa, fb), grad(seed, ix + 1L, iz, fa - 1.0, fb), u);
+		double south = FarLandsNoise.seaLerp(grad(seed, ix, iz + 1L, fa, fb - 1.0), grad(seed, ix + 1L, iz + 1L, fa - 1.0, fb - 1.0), u);
+		return 1.5 * FarLandsNoise.seaLerp(north, south, v);
+	}
+
+	private static double grad(long seed, long x, long z, double a, double b) {
+		int dir = (int) (FarLandsNoise.seaHash(seed, x, z) & 7L);
+		return switch (dir) {
+			case 0 -> a;
+			case 1 -> -a;
+			case 2 -> b;
+			case 3 -> -b;
+			case 4 -> (a + b) * 0.7071067811865476;
+			case 5 -> (a - b) * 0.7071067811865476;
+			case 6 -> (-a + b) * 0.7071067811865476;
+			default -> (-a - b) * 0.7071067811865476;
+		};
+	}
+
+	private static int mountainHeight(int x, int z, long seed) {
+		double wx = x + 8.0 * rotatedNoise(seed + 8591L, x, z, 170.0, 0.955336489125606, 0.29552020666134);
+		double wz = z + 8.0 * rotatedNoise(seed + 8592L, x, z, 170.0, 0.453596121425577, 0.891207360061435);
+		double relief = 0.76 * rotatedNoise(seed + 8593L, wx, wz, 54.0, 0.819648017845479, 0.572867460100481)
+				+ 0.23 * rotatedNoise(seed + 8594L, wx, wz, 27.54, 0.371659872260533, 0.928368967249167)
+				+ 0.075 * rotatedNoise(seed + 8595L, wx, wz, 13.77, 0.935896823677935, -0.35227423327509);
+		double detail = 2.2 * rotatedNoise(seed + 8596L, wx, wz, 8.0, 0.573519986072457, 0.819191568300998)
+				+ 6.0 * rotatedNoise(seed + 8597L, x, z, 210.0, 0.955336489125606, -0.29552020666134);
+		int top = (int) Math.round(173.0 + 137.0 * Math.tanh(2.6 * relief) + detail);
+		return Math.max(30, Math.min(311, top));
+	}
+
+	private static int soilDepth(int worldX, int worldZ, long worldSeed) {
+		double cap = FarLandsNoise.seaUnit(FarLandsNoise.seaHash(worldSeed + 8382L, worldX, worldZ));
+		return cap < 0.038 ? 0 : (cap < 0.8235 ? 1 : 2);
 	}
 
 	@Override
@@ -29,15 +73,16 @@ public class GiantMountainsZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		int top = Math.min(314, mountainHeight(worldX, worldZ, worldSeed));
+		int top = mountainHeight(worldX, worldZ, worldSeed);
 		if (y > top) {
 			return AIR;
 		}
-		if (y >= 245 && y >= top - 4) {
-			return SNOW_BLOCK;
+		if (y == top) {
+			return GRASS;
 		}
-		if (y >= 190 && y < 245 && FarLandsNoise.noise3D(worldX * 0.07, y * 0.09, worldZ * 0.07, worldSeed ^ 0x811L) > 0.25) {
-			return CALCITE;
+		int soil = soilDepth(worldX, worldZ, worldSeed);
+		if (soil > 0 && y >= top - soil) {
+			return DIRT;
 		}
 		return y < 0 ? DEEPSLATE : STONE;
 	}
@@ -56,41 +101,41 @@ public class GiantMountainsZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		int top = Math.min(Math.min(maxY, 314), mountainHeight(worldX, worldZ, worldSeed));
+		int top = Math.min(maxY, mountainHeight(worldX, worldZ, worldSeed));
 		if (top < minY) {
 			return;
 		}
+		int soil = soilDepth(worldX, worldZ, worldSeed);
+		int soilStart = Math.max(minY + 1, top - soil);
 		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
-		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, top), DEEPSLATE);
-		fillSolidRange(chunk, lx, lz, Math.max(0, minY + 1), Math.min(189, top), STONE);
+		fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, soilStart - 1), DEEPSLATE);
+		fillSolidRange(chunk, lx, lz, Math.max(0, minY + 1), soilStart - 1, STONE);
+		if (soil > 0) {
+			fillSolidRange(chunk, lx, lz, soilStart, top - 1, DIRT);
+		}
+		if (top > minY) {
+			setSectionBlock(chunk, lx, top, lz, GRASS);
+		}
+	}
 
-		if (top >= 190) {
-			int calciteStart = Math.max(190, minY + 1);
-			int calciteEnd = Math.min(244, top);
-			if (calciteStart <= calciteEnd) {
-				FarLandsNoise.ColumnNoise3D calciteNoise = new FarLandsNoise.ColumnNoise3D(
-						worldX * 0.07, worldZ * 0.07, 0.09, worldSeed ^ 0x811L
-				);
-				int sectionsCount = chunk.getSectionsCount();
-				int y = calciteStart;
-				while (y <= calciteEnd) {
-					int sectionEnd = Math.min(calciteEnd, y | 15);
-					int secIdx = chunk.getSectionIndex(y);
-					if (secIdx >= 0 && secIdx < sectionsCount) {
-						LevelChunkSection section = chunk.getSection(secIdx);
-						for (int cy = y; cy <= sectionEnd; cy++) {
-							section.setBlockState(lx, cy & 15, lz, calciteNoise.sample(cy) > 0.25 ? CALCITE : STONE, false);
-						}
+	@Override
+	public void decorateChunk(WorldGenLevel level, ChunkAccess chunk, ZoneRegistry.ZoneLookup centerLookup, RandomSource random, long worldSeed) {
+		int baseX = chunk.getPos().getMinBlockX();
+		int baseZ = chunk.getPos().getMinBlockZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+		for (int lx = 0; lx < 16; lx++) {
+			int wx = baseX + lx;
+			for (int lz = 0; lz < 16; lz++) {
+				int wz = baseZ + lz;
+				double plant = FarLandsNoise.seaUnit(FarLandsNoise.seaHash(worldSeed + 837L, wx, wz));
+				if (plant < 0.075) {
+					int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
+					if (y >= 30 && y < 312) {
+						cursor.set(wx, y + 1, wz);
+						CustomFeaturePlacer.setBlockIfAir(level, cursor, plant < 0.035 ? POPPY : DANDELION);
 					}
-					y = sectionEnd + 1;
 				}
 			}
-		}
-
-		if (top >= 245) {
-			int snowStart = Math.max(245, top - 4);
-			fillSolidRange(chunk, lx, lz, Math.max(245, minY + 1), snowStart - 1, STONE);
-			fillSolidRange(chunk, lx, lz, Math.max(snowStart, minY + 1), top, SNOW_BLOCK);
 		}
 	}
 }

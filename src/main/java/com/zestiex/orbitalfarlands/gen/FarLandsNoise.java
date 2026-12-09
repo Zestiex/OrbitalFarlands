@@ -213,6 +213,79 @@ public final class FarLandsNoise {
 		return Math.sin(Math.sqrt(dx * dx + dz * dz) * 0.15);
 	}
 
+	public static long seaHash(long seed, long x, long z) {
+		long v = seed ^ x * -7046029254386353131L ^ z * -4417276706812531889L;
+		v = (v ^ v >>> 30) * -4658895280553007687L;
+		v = (v ^ v >>> 27) * -7723592293110705685L;
+		return v ^ v >>> 31;
+	}
+
+	public static double seaUnit(long hash) {
+		return (hash >>> 11) * 0x1.0p-53;
+	}
+
+	public static double seaSmooth(double t) {
+		double clamped = Math.max(0.0, Math.min(1.0, t));
+		return clamped * clamped * clamped * (clamped * (clamped * 6.0 - 15.0) + 10.0);
+	}
+
+	public static double seaLerp(double a, double b, double t) {
+		return a + (b - a) * t;
+	}
+
+	public static double seaNoise(long seed, double x, double z, double scale) {
+		double sx = x / scale;
+		double sz = z / scale;
+		long ix = (long) Math.floor(sx);
+		long iz = (long) Math.floor(sz);
+		double tx = seaSmooth(sx - ix);
+		double tz = seaSmooth(sz - iz);
+		double a = seaLerp(seaUnit(seaHash(seed, ix, iz)), seaUnit(seaHash(seed, ix + 1L, iz)), tx);
+		double b = seaLerp(seaUnit(seaHash(seed, ix, iz + 1L)), seaUnit(seaHash(seed, ix + 1L, iz + 1L)), tx);
+		return seaLerp(a, b, tz) * 2.0 - 1.0;
+	}
+
+	public static double gradient2D(long seed, double x, double y) {
+		long ix = (long) Math.floor(x);
+		long iy = (long) Math.floor(y);
+		double u = x - ix;
+		double v = y - iy;
+		double su = seaSmooth(u);
+		double sv = seaSmooth(v);
+		return 1.7 * seaLerp(
+				seaLerp(gradDot2D(seed, ix, iy, u, v), gradDot2D(seed, ix + 1L, iy, u - 1.0, v), su),
+				seaLerp(gradDot2D(seed, ix, iy + 1L, u, v - 1.0), gradDot2D(seed, ix + 1L, iy + 1L, u - 1.0, v - 1.0), su),
+				sv
+		);
+	}
+
+	private static double gradDot2D(long seed, long x, long y, double u, double v) {
+		return switch ((int) (seaHash(seed, x, y) & 7L)) {
+			case 0 -> u;
+			case 1 -> -u;
+			case 2 -> v;
+			case 3 -> -v;
+			case 4 -> (u + v) * 0.7071067811865476;
+			case 5 -> (u - v) * 0.7071067811865476;
+			case 6 -> (-u + v) * 0.7071067811865476;
+			default -> (-u - v) * 0.7071067811865476;
+		};
+	}
+
+	public static int mirror(int n, int size) {
+		int p = Math.floorMod(n, 2 * size);
+		return p < size ? p : 2 * size - 1 - p;
+	}
+
+	public static long chunkHashPaper(int cx, int cz) {
+		long h = cx * 2654435761L ^ cz * 2246822519L;
+		h ^= h >>> 17;
+		h *= -4658895280553007687L;
+		h ^= h >>> 31;
+		h *= -7723592293110705685L;
+		return h ^ (h >>> 33);
+	}
+
 	/**
 	 * Vertical-column 3D value noise sampler at fixed {@code (x, z)}.
 	 * Slides cached horizontal slices across consecutive {@code y} steps for bit-identical

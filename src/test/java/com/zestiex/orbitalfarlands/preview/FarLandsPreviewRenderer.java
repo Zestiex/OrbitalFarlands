@@ -329,6 +329,9 @@ public final class FarLandsPreviewRenderer {
 		if (b == Blocks.DEEPSLATE) return 0xFF4C4C52;
 		if (b == Blocks.BEDROCK) return 0xFF2B2B2B;
 		if (b == Blocks.POLISHED_ANDESITE || b == Blocks.ANDESITE) return 0xFF888A8A;
+		if (b == Blocks.SMOOTH_STONE) return 0xFF9E9E9E;
+		if (b == Blocks.MOSSY_COBBLESTONE) return 0xFF6B7B5C;
+		if (b == Blocks.MOSS_BLOCK) return 0xFF5A7832;
 		if (b == Blocks.GRAVEL) return 0xFF837F7E;
 		if (b == Blocks.SNOW_BLOCK) return 0xFFF2F7F9;
 		if (b == Blocks.PACKED_ICE) return 0xFF8DB4FA;
@@ -339,10 +342,18 @@ public final class FarLandsPreviewRenderer {
 		if (b == Blocks.RED_SAND) return 0xFFBE6621;
 		if (b == Blocks.RED_SANDSTONE) return 0xFFBA631D;
 		if (b == Blocks.TERRACOTTA) return 0xFF985E43;
+		if (b == Blocks.DYED_TERRACOTTA.orange()) return 0xFFA15325;
 		if (b == Blocks.NETHERRACK) return 0xFF612626;
 		if (b == Blocks.CRIMSON_NYLIUM) return 0xFF821F1F;
+		if (b == Blocks.WARPED_NYLIUM) return 0xFF2B7365;
+		if (b == Blocks.CRIMSON_ROOTS) return 0xFF7E0927;
 		if (b == Blocks.SCULK) return 0xFF0C2229;
+		if (b == Blocks.PEARLESCENT_FROGLIGHT) return 0xFFF5DCF0;
 		if (b == Blocks.DRIPSTONE_BLOCK) return 0xFF866B5C;
+		if (b == Blocks.POINTED_DRIPSTONE) return 0xFF7B6254;
+		if (b == Blocks.JUNGLE_PLANKS) return 0xFFA07351;
+		if (b == Blocks.STRIPPED_JUNGLE_WOOD) return 0xFFAB7E53;
+		if (b == Blocks.SPRUCE_PLANKS) return 0xFF725430;
 		if (b == Blocks.MUD) return 0xFF3C393C;
 		if (b == Blocks.MANGROVE_ROOTS) return 0xFF4B3C27;
 		if (b == Blocks.MYCELIUM) return 0xFF6F6265;

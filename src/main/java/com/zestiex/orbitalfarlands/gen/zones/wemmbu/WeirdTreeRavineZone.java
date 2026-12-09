@@ -3,19 +3,21 @@ package com.zestiex.orbitalfarlands.gen.zones.wemmbu;
 import com.zestiex.orbitalfarlands.core.FarLandsZone;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import com.zestiex.orbitalfarlands.gen.CustomFeaturePlacer;
-import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * +X #6 (6000-7200): Repeating terrain with non-standard twisted trees, bisected at its
- * midpoint by "The Great Divide" ravine cutting down to Y = -60.
+ * +X #6 (6000-7200): Vertically stacked 20-block repeating forest shelves up to Y=256,
+ * bisected at its midpoint by "The Great Divide" ravine cutting down to Y=-60.
  */
 public class WeirdTreeRavineZone extends FarLandsZone {
+	private static final int SHELF_TOP = 256;
+
 	public WeirdTreeRavineZone() {
 		super("weird_tree_ravine", "Weird Tree Land & The Great Divide", false, false, 6000, 7200);
 	}
@@ -26,13 +28,6 @@ public class WeirdTreeRavineZone extends FarLandsZone {
 		return Math.abs(localDepth - (center + curve)) <= 26;
 	}
 
-	private static int surfaceHeight(int worldX, int worldZ, long worldSeed) {
-		int px = Math.floorMod(worldX, 20);
-		int pz = Math.floorMod(worldZ, 20);
-		double n = FarLandsNoise.fbm2D(px * 0.16, pz * 0.16, worldSeed ^ 0x601L, 3, 2.0, 0.5);
-		return 76 + (int) Math.round(n * 24.0);
-	}
-
 	@Override
 	public BlockState getBlockState(int worldX, int y, int worldZ, int depth, int localDepth, int zoneLength, long worldSeed) {
 		if (y <= -64) {
@@ -41,17 +36,20 @@ public class WeirdTreeRavineZone extends FarLandsZone {
 		if (inGreatDivide(localDepth, zoneLength, worldZ)) {
 			return y <= -60 ? DEEPSLATE : AIR;
 		}
-		int top = surfaceHeight(worldX, worldZ, worldSeed);
-		if (y > top) {
+		if (y > SHELF_TOP) {
 			return AIR;
 		}
-		if (y == top) {
+		int cycle = (SHELF_TOP - y) % 20;
+		if (cycle == 0) {
 			return GRASS;
 		}
-		if (y >= top - 3) {
+		if (cycle == 1 || cycle == 2) {
 			return DIRT;
 		}
-		return y < 0 ? DEEPSLATE : STONE;
+		if (cycle == 3 || cycle == 4) {
+			return STONE;
+		}
+		return AIR;
 	}
 
 	@Override
@@ -76,8 +74,30 @@ public class WeirdTreeRavineZone extends FarLandsZone {
 			}
 			return;
 		}
-		int top = surfaceHeight(worldX, worldZ, worldSeed);
-		fillHeightColumn(chunk, lx, lz, minY, maxY, top, GRASS, DIRT);
+
+		setSectionBlock(chunk, lx, minY, lz, BEDROCK);
+		int startY = Math.max(minY + 1, -63);
+		int endY = Math.min(maxY, SHELF_TOP);
+		int sectionsCount = chunk.getSectionsCount();
+		int y = startY;
+		while (y <= endY) {
+			int sectionEnd = Math.min(endY, y | 15);
+			int secIdx = chunk.getSectionIndex(y);
+			if (secIdx >= 0 && secIdx < sectionsCount) {
+				LevelChunkSection section = chunk.getSection(secIdx);
+				for (int cy = y; cy <= sectionEnd; cy++) {
+					int cycle = (SHELF_TOP - cy) % 20;
+					if (cycle == 0) {
+						section.setBlockState(lx, cy & 15, lz, GRASS, false);
+					} else if (cycle <= 2) {
+						section.setBlockState(lx, cy & 15, lz, DIRT, false);
+					} else if (cycle <= 4) {
+						section.setBlockState(lx, cy & 15, lz, STONE, false);
+					}
+				}
+			}
+			y = sectionEnd + 1;
+		}
 	}
 
 	@Override
@@ -88,7 +108,7 @@ public class WeirdTreeRavineZone extends FarLandsZone {
 			int lx = 2 + random.nextInt(12);
 			int lz = 2 + random.nextInt(12);
 			int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, lx, lz);
-			if (y > 55 && y < 220) {
+			if (y > 55 && y < 270) {
 				CustomFeaturePlacer.placeTwistedWeirdTree(level, new BlockPos(baseX + lx, y + 1, baseZ + lz), random);
 			}
 		}

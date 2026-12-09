@@ -4,6 +4,7 @@ import com.zestiex.orbitalfarlands.core.FarLandsZone;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import com.zestiex.orbitalfarlands.gen.CustomFeaturePlacer;
 import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
+import com.zestiex.orbitalfarlands.gen.LegacyFarLandsNoise;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
@@ -13,37 +14,70 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
- * +X #10 (10800-12000): Dense Far Lands wall perforated by vertical void chasms with exposed Trial Chamber rooms.
+ * +X #10 (10800-12000): Corrupted Far Lands wall perforated by missing whole chunks and
+ * sliced chunk void chasms, with exposed Trial Chamber rooms.
  */
 public class VoidGapZone extends FarLandsZone {
+	private static final ThreadLocal<double[]> COLUMN_BUFFER = ThreadLocal.withInitial(() -> new double[320]);
+
 	public VoidGapZone() {
 		super("void_gap_farlands", "Void-Gap Far Lands", false, true, 10800, 12000);
 	}
 
-	private static boolean isVoidChasm(int worldX, int worldZ, long worldSeed) {
-		if (Math.floorMod(worldX, 24) < 5) {
+	private static boolean isVoidCut(int worldX, int worldZ, int localDepth, int zoneLength, long worldSeed) {
+		int cx = Math.floorDiv(worldX, 16);
+		int cz = Math.floorDiv(worldZ, 16);
+		double progress = Math.max(0.0, Math.min(1.0, (double) localDepth / Math.max(1, zoneLength)));
+		double missingChance = 0.16 + 0.30 * progress;
+		if (FarLandsNoise.seaUnit(FarLandsNoise.seaHash(worldSeed + 810L, cx, cz)) < missingChance) {
 			return true;
 		}
-		double gap = FarLandsNoise.noise2D(worldX * 0.04, worldZ * 0.04, worldSeed ^ 0x1001L);
-		return gap > 0.22;
+		long h = FarLandsNoise.chunkHashPaper(cx, cz);
+		double r1 = (h & 65535L) / 65535.0;
+		double r2 = ((h >> 16) & 65535L) / 65535.0;
+		int gapX = 4 + (int) (r1 * 3.0);
+		int gapZ = 4 + (int) (r2 * 3.0);
+		int lx = worldX - cx * 16;
+		int lz = worldZ - cz * 16;
+		if (r1 > 0.5 && lx >= 16 - gapX) {
+			return true;
+		}
+		return r2 > 0.5 && lz >= 16 - gapZ;
 	}
 
 	@Override
 	public BlockState getBlockState(int worldX, int y, int worldZ, int depth, int localDepth, int zoneLength, long worldSeed) {
-		if (isVoidChasm(worldX, worldZ, worldSeed)) {
+		if (isVoidCut(worldX, worldZ, localDepth, zoneLength, worldSeed)) {
 			return AIR;
 		}
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1009L);
-		double density = col.densityAt(y);
+		if (y <= -60) {
+			return DEEPSLATE;
+		}
+		if (y >= LegacyFarLandsNoise.MAX_CELL_Y) {
+			return AIR;
+		}
+		int vx = LegacyFarLandsNoise.virtualX(worldX, worldZ, depth);
+		int vz = LegacyFarLandsNoise.virtualZ(worldX, worldZ, depth);
+		double density = LegacyFarLandsNoise.sampleInterpolated(vx, y, vz, worldSeed);
 		if (density <= 0.0) {
 			return AIR;
 		}
-		double above = col.densityAt(y + 1);
-		if (above <= 0.0 && y >= 50) {
+		if (y >= 48 && LegacyFarLandsNoise.sampleInterpolated(vx, y + 1, vz, worldSeed) <= 0.0) {
 			return GRASS;
+		}
+		if (y >= 45) {
+			for (int dy = 1; dy <= 3; dy++) {
+				int checkY = y + dy;
+				if (checkY - 1 >= 48 && LegacyFarLandsNoise.sampleInterpolated(vx, checkY, vz, worldSeed) <= 0.0) {
+					return DIRT;
+				}
+				if (dy < 3 && checkY < LegacyFarLandsNoise.MAX_CELL_Y && LegacyFarLandsNoise.sampleInterpolated(vx, checkY, vz, worldSeed) <= 0.0) {
+					break;
+				}
+			}
 		}
 		return y < 0 ? DEEPSLATE : STONE;
 	}
@@ -62,25 +96,36 @@ public class VoidGapZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		if (maxY < minY || isVoidChasm(worldX, worldZ, worldSeed)) {
+		if (maxY < minY || isVoidCut(worldX, worldZ, localDepth, zoneLength, worldSeed)) {
 			return;
 		}
-		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x1009L);
-		int topClamp = Math.min(Math.min(maxY, 215), col.maxPossibleSolidY());
-		int nonNegMinY = Math.max(0, minY);
+		int vx = LegacyFarLandsNoise.virtualX(worldX, worldZ, depth);
+		int vz = LegacyFarLandsNoise.virtualZ(worldX, worldZ, depth);
+		double[] densities = COLUMN_BUFFER.get();
+		LegacyFarLandsNoise.sampleColumn(vx, vz, worldSeed, densities);
+
+		int topClamp = Math.min(maxY, 255);
+		int loopFloor = Math.max(-59, minY + 1);
 		boolean prevSolid = false;
+		int solidBelowAir = 0;
 		int sectionsCount = chunk.getSectionsCount();
 		int cachedSecY = Integer.MIN_VALUE;
 		LevelChunkSection cachedSec = null;
 
-		for (int y = topClamp; y >= nonNegMinY; y--) {
-			if (y == minY) {
-				setSectionBlock(chunk, lx, y, lz, BEDROCK);
-				continue;
-			}
-			double density = col.densityAt(y);
+		for (int y = topClamp; y >= loopFloor; y--) {
+			double density = densities[y + 64];
 			if (density > 0.0) {
-				BlockState state = (!prevSolid && y >= 50) ? GRASS : STONE;
+				BlockState state;
+				if (!prevSolid && y >= 48) {
+					state = GRASS;
+					solidBelowAir = 1;
+				} else if (solidBelowAir > 0 && solidBelowAir < 4 && y >= 45) {
+					state = DIRT;
+					solidBelowAir++;
+				} else {
+					state = y < 0 ? DEEPSLATE : STONE;
+					solidBelowAir = 0;
+				}
 				int secY = y >> 4;
 				if (secY != cachedSecY) {
 					cachedSecY = secY;
@@ -93,12 +138,15 @@ public class VoidGapZone extends FarLandsZone {
 				prevSolid = true;
 			} else {
 				prevSolid = false;
+				solidBelowAir = 0;
 			}
 		}
 
-		if (minY < 0 && minY <= topClamp) {
+		if (minY <= -60) {
 			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
-			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, topClamp), DEEPSLATE);
+			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-60, maxY), DEEPSLATE);
+		} else {
+			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
 		}
 	}
 

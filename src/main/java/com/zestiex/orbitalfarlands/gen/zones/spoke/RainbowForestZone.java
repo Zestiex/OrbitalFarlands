@@ -12,7 +12,8 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * +Z #7 (7200-8400): Lush Rainbow Forest with tall vibrant rainbow-block trees and dense flowers.
+ * +Z #7 (7200-8400): Lush rolling Rainbow Forest hills with vibrant rainbow-block trees
+ * and dense wildflowers.
  */
 public class RainbowForestZone extends FarLandsZone {
 	public RainbowForestZone() {
@@ -20,8 +21,11 @@ public class RainbowForestZone extends FarLandsZone {
 	}
 
 	private static int surfaceHeight(int worldX, int worldZ, long worldSeed) {
-		double hills = FarLandsNoise.fbm2D(worldX * 0.012, worldZ * 0.012, worldSeed ^ 0xA701L, 3, 2.0, 0.5);
-		return 74 + (int) Math.round(hills * 18.0);
+		return (int) Math.floor(
+				78.0
+						+ 14.0 * FarLandsNoise.seaNoise(worldSeed + 18151L, worldX, worldZ, 270.0)
+						+ 5.0 * FarLandsNoise.seaNoise(worldSeed + 18152L, worldX, worldZ, 46.0)
+		);
 	}
 
 	@Override

@@ -3,7 +3,6 @@ package com.zestiex.orbitalfarlands.gen.zones.spoke;
 import com.zestiex.orbitalfarlands.core.FarLandsZone;
 import com.zestiex.orbitalfarlands.core.ZoneRegistry;
 import com.zestiex.orbitalfarlands.gen.CustomFeaturePlacer;
-import com.zestiex.orbitalfarlands.gen.FarLandsNoise;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
@@ -13,28 +12,19 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * +Z #5 (4800-6000): Blackened border plains dropping via a cliff to Y=40 into an
- * oppressive Dark Oak / Spruce forest that applies Darkness/Blindness to players.
+ * +Z #5 (4800-6000): Smooth rolling Dark Forest hills covered in dense Dark Oak and Spruce
+ * trees that applies Darkness/Blindness to players.
  */
 public class PitchBlackForestZone extends FarLandsZone {
-	private static final BlockState BLACK_CONCRETE = Blocks.CONCRETE.black().defaultBlockState();
-	private static final BlockState OBSIDIAN = Blocks.OBSIDIAN.defaultBlockState();
-
 	public PitchBlackForestZone() {
 		super("pitch_black_forest", "Pitch-Black Forest", true, false, 4800, 6000);
 	}
 
-	private static int borderWidth(int zoneLength) {
-		return Math.max(40, zoneLength / 6);
-	}
-
-	private static int surfaceHeight(int worldX, int worldZ, int localDepth, int zoneLength, long worldSeed) {
-		int border = borderWidth(zoneLength);
-		double n = FarLandsNoise.fbm2D(worldX * 0.015, worldZ * 0.015, worldSeed ^ 0xA501L, 3, 2.0, 0.5);
-		if (localDepth < border) {
-			return 70 + (int) Math.round(n * 4.0);
-		}
-		return 40 + (int) Math.round(n * 6.0);
+	private static int surfaceHeight(int worldX, int worldZ) {
+		double largeHills = Math.sin(worldX * 0.015) * Math.sin(worldZ * 0.015) * 8.0;
+		double mediumHills = Math.sin(worldX * 0.04) * Math.cos(worldZ * 0.04) * 4.0;
+		double smallHills = Math.cos(worldX * 0.08) * Math.sin(worldZ * 0.08) * 1.5;
+		return (int) Math.round(62.0 + largeHills + mediumHills + smallHills);
 	}
 
 	@Override
@@ -42,18 +32,11 @@ public class PitchBlackForestZone extends FarLandsZone {
 		if (y <= -64) {
 			return BEDROCK;
 		}
-		int top = surfaceHeight(worldX, worldZ, localDepth, zoneLength, worldSeed);
+		int top = surfaceHeight(worldX, worldZ);
 		if (y > top) {
 			return AIR;
 		}
 		if (y == top) {
-			double patch = FarLandsNoise.noise2D(worldX * 0.09, worldZ * 0.09, worldSeed ^ 0xA509L);
-			if (patch > 0.35) {
-				return OBSIDIAN;
-			}
-			if (patch > 0.0) {
-				return BLACK_CONCRETE;
-			}
 			return GRASS;
 		}
 		if (y >= top - 3) {
@@ -76,18 +59,11 @@ public class PitchBlackForestZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		int top = surfaceHeight(worldX, worldZ, localDepth, zoneLength, worldSeed);
-		double patch = FarLandsNoise.noise2D(worldX * 0.09, worldZ * 0.09, worldSeed ^ 0xA509L);
-		BlockState topState = patch > 0.35 ? OBSIDIAN : (patch > 0.0 ? BLACK_CONCRETE : GRASS);
-		fillHeightColumn(chunk, lx, lz, minY, maxY, top, topState, DIRT);
+		fillHeightColumn(chunk, lx, lz, minY, maxY, surfaceHeight(worldX, worldZ), GRASS, DIRT);
 	}
 
 	@Override
 	public void decorateChunk(WorldGenLevel level, ChunkAccess chunk, ZoneRegistry.ZoneLookup centerLookup, RandomSource random, long worldSeed) {
-		int zoneLength = Math.max(1, centerLookup.zoneEndDepth() - centerLookup.zoneStartDepth());
-		if (centerLookup.localDepth() < borderWidth(zoneLength)) {
-			return;
-		}
 		int baseX = chunk.getPos().getMinBlockX();
 		int baseZ = chunk.getPos().getMinBlockZ();
 		int trees = 3 + random.nextInt(3);

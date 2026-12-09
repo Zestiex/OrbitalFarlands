@@ -8,56 +8,66 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
- * +X #3 (2400-3600): Void-Spliced Far Lands with full-column void cuts, suspended lava,
- * floating mineshafts, and exposed Ancient City ruins over the void.
+ * +X #3 (2400-3600): Floating void islands over pure void (no bedrock floor below Y=-50),
+ * decorated with floating mineshafts and exposed Ancient City ruins.
  */
 public class VoidSplicedZone extends FarLandsZone {
-	private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
-
 	public VoidSplicedZone() {
 		super("void_spliced", "Void-Spliced Far Lands", false, true, 2400, 3600);
 	}
 
-	private static boolean isVoidCut(int worldX, int worldZ) {
-		int cx = worldX >> 4;
-		int cz = worldZ >> 4;
-		if (Math.floorMod(cx * 31 + cz * 17, 5) == 0) {
-			return true;
+	private static double terrainHeight(int worldX, int worldZ, long worldSeed) {
+		double broad = FarLandsNoise.seaNoise(9999L ^ worldSeed, worldX * 0.004, worldZ * 0.004, 1.0);
+		double detail = FarLandsNoise.seaNoise(8888L ^ worldSeed, worldX * 0.015, worldZ * 0.015, 1.0);
+		return 80.0 + broad * 60.0 + detail * 15.0;
+	}
+
+	private static double horizontalMask(int worldX, int worldZ, long worldSeed) {
+		return FarLandsNoise.seaNoise(7777L ^ worldSeed, worldX * 0.01, worldZ * 0.01, 1.0);
+	}
+
+	private static boolean isIslandSolid(int worldX, int y, int worldZ, double maxH, double hMask, long worldSeed) {
+		if (y <= -50 || y > maxH) {
+			return false;
 		}
-		return (worldX & 15) < 3;
+		double xMask = FarLandsNoise.seaNoise(6666L ^ worldSeed, worldX * 0.02, y * 0.05, 1.0);
+		double zMask = FarLandsNoise.seaNoise(5555L ^ worldSeed, worldZ * 0.02, y * 0.05, 1.0);
+		return hMask + xMask + zMask > 0.4;
 	}
 
 	@Override
 	public BlockState getBlockState(int worldX, int y, int worldZ, int depth, int localDepth, int zoneLength, long worldSeed) {
-		if (isVoidCut(worldX, worldZ)) {
-			// Suspended lava pocket over the void
-			if (y >= 44 && y <= 46 && (worldX & 15) == 7 && (worldZ & 15) == 7) {
-				return LAVA;
-			}
+		if (y <= -50) {
 			return AIR;
 		}
-		if (y <= -64) {
-			return BEDROCK;
-		}
-		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x333L);
-		double density = col.densityAt(y);
-		if (density <= 0.0) {
-			if (y == 32 && FarLandsNoise.hash01(worldSeed ^ 0x99L, worldX >> 2, 0, worldZ >> 2) < 0.06) {
-				return LAVA;
-			}
+		double maxH = terrainHeight(worldX, worldZ, worldSeed);
+		if (y > maxH) {
 			return AIR;
 		}
-		double above = col.densityAt(y + 1);
-		if (above <= 0.0 && y >= 50) {
-			return GRASS;
+		double hMask = horizontalMask(worldX, worldZ, worldSeed);
+		if (!isIslandSolid(worldX, y, worldZ, maxH, hMask, worldSeed)) {
+			return AIR;
 		}
-		return y < 0 ? DEEPSLATE : STONE;
+		if (y > -45) {
+			if (!isIslandSolid(worldX, y + 1, worldZ, maxH, hMask, worldSeed)) {
+				return GRASS;
+			}
+			for (int dy = 1; dy <= 3; dy++) {
+				int checkY = y + dy;
+				if (checkY - 1 > -45 && !isIslandSolid(worldX, checkY, worldZ, maxH, hMask, worldSeed)) {
+					return DIRT;
+				}
+				if (dy < 3 && !isIslandSolid(worldX, checkY, worldZ, maxH, hMask, worldSeed)) {
+					break;
+				}
+			}
+		}
+		return STONE;
 	}
 
 	@Override
@@ -74,33 +84,37 @@ public class VoidSplicedZone extends FarLandsZone {
 			int zoneLength,
 			long worldSeed
 	) {
-		if (isVoidCut(worldX, worldZ)) {
-			if ((worldX & 15) == 7 && (worldZ & 15) == 7) {
-				fillSolidRange(chunk, lx, lz, Math.max(minY, 44), Math.min(maxY, 46), LAVA);
-			}
+		double maxH = terrainHeight(worldX, worldZ, worldSeed);
+		int topClamp = Math.min(maxY, (int) Math.floor(maxH));
+		int bottomClamp = Math.max(minY, -49);
+		if (topClamp < bottomClamp) {
 			return;
 		}
-		if (maxY < minY) {
-			return;
-		}
-
-		FarLandsNoise.BetaOverflowColumn col = new FarLandsNoise.BetaOverflowColumn(worldX, worldZ, worldSeed ^ 0x333L);
-		int topClamp = Math.min(Math.min(maxY, 215), col.maxPossibleSolidY());
-		int nonNegMinY = Math.max(0, minY);
+		double hMask = horizontalMask(worldX, worldZ, worldSeed);
 		boolean prevSolid = false;
-		boolean lavaAt32 = FarLandsNoise.hash01(worldSeed ^ 0x99L, worldX >> 2, 0, worldZ >> 2) < 0.06;
+		int solidBelowAir = 0;
 		int sectionsCount = chunk.getSectionsCount();
 		int cachedSecY = Integer.MIN_VALUE;
 		LevelChunkSection cachedSec = null;
 
-		for (int y = topClamp; y >= nonNegMinY; y--) {
-			if (y == minY) {
-				setSectionBlock(chunk, lx, y, lz, BEDROCK);
-				continue;
-			}
-			double density = col.densityAt(y);
-			if (density > 0.0) {
-				BlockState state = (!prevSolid && y >= 50) ? GRASS : STONE;
+		for (int y = topClamp; y >= bottomClamp; y--) {
+			if (isIslandSolid(worldX, y, worldZ, maxH, hMask, worldSeed)) {
+				BlockState state;
+				if (y > -45) {
+					if (!prevSolid) {
+						state = GRASS;
+						solidBelowAir = 1;
+					} else if (solidBelowAir > 0 && solidBelowAir < 4) {
+						state = DIRT;
+						solidBelowAir++;
+					} else {
+						state = STONE;
+						solidBelowAir = 0;
+					}
+				} else {
+					state = STONE;
+					solidBelowAir = 0;
+				}
 				int secY = y >> 4;
 				if (secY != cachedSecY) {
 					cachedSecY = secY;
@@ -112,16 +126,9 @@ public class VoidSplicedZone extends FarLandsZone {
 				}
 				prevSolid = true;
 			} else {
-				if (y == 32 && lavaAt32) {
-					setSectionBlock(chunk, lx, 32, lz, LAVA);
-				}
 				prevSolid = false;
+				solidBelowAir = 0;
 			}
-		}
-
-		if (minY < 0 && minY <= topClamp) {
-			setSectionBlock(chunk, lx, minY, lz, BEDROCK);
-			fillSolidRange(chunk, lx, lz, minY + 1, Math.min(-1, topClamp), DEEPSLATE);
 		}
 	}
 
