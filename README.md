@@ -52,7 +52,7 @@ All default depth ranges below assume `farLandsStartDistance = 12550821` and `zo
 
 | Zone ID | Display Name | Depth Range | Fireworks | Terrain, Blocks & Features |
 |---|---|---|---|---|
-| `classic_farlands` | Classic Far Lands | `0 – 1,200` | Allowed | Emulates Beta 1.7.3 32-bit signed integer noise coordinate overflow (`FarLandsNoise.betaOverflowDensity`), generating sheer walls (`Y = 128..220`) carved with stretched horizontal Swiss-cheese tunnels, overhangs, and stacked caves. Built from `stone`, `deepslate` (`y < 0`), `bedrock` (`y = -64`), `dirt`, and `grass_block` (including occasional glitched `snowy=true` grass). |
+| `classic_farlands` | Classic Far Lands | `0 – 1,200` | Allowed | Uses `LegacyFarLandsNoise` (`BlendedNoise` + 32-bit coordinate overflow with 4×8×4 cell trilinear interpolation), generating sheer walls up to `Y = 255` carved with stretched horizontal Swiss-cheese tunnels, overhangs, and Corner Far Lands lattices. Built from `stone`, `deepslate` (`y < 0`), `bedrock` (`y = -64`), `dirt`, and `grass_block` (including occasional glitched `snowy=true` grass). |
 
 ---
 
@@ -250,7 +250,8 @@ src/main/java/com/zestiex/orbitalfarlands/
 │   └── ZoneRegistry.java             // Coordinate -> active zone & axis track builder
 ├── gen/
 │   ├── CustomFeaturePlacer.java      // Vanilla-block trees, mushrooms, flowers, structures
-│   ├── FarLandsNoise.java            // Beta 1.7.3 overflow noise, FBM, ridged, concentric rings
+│   ├── FarLandsNoise.java            // Noise utilities, FBM, ridged, concentric rings, column cache
+│   ├── LegacyFarLandsNoise.java      // Legacy BlendedNoise + 32-bit overflow & 4x8x4 cell sampler
 │   └── zones/
 │       ├── shared/                   // ClassicFarLandsZone
 │       ├── wemmbu/                   // 13 +X progression zones (14 total with Classic)
@@ -266,6 +267,13 @@ src/main/java/com/zestiex/orbitalfarlands/
     ├── FireworkRocketItemMixin.java
     ├── FluidStateMixin.java
     └── NoiseChunkGeneratorMixin.java
+src/main/resources/
+├── fabric.mod.json
+└── orbital_farlands.mixins.json
+src/test/java/com/zestiex/orbitalfarlands/
+├── FarLandsModTest.java              // JUnit 5 registry, noise, and zone verification tests
+└── preview/
+    └── FarLandsPreviewRenderer.java  // Offline PNG preview generator (renderPreviews)
 ```
 
 ---
